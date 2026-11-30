@@ -1,0 +1,78 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --color-navy: #14243a;
+  --color-dark-blue: #1d3557;
+  --color-slate: #64748b;
+  --color-bg: #f4f6f9;
+  --color-gold: #c5a45b;
+  --color-green: #16a34a;
+  --color-amber: #d97706;
+  --color-red: #dc2626;
+}
+
+body {
+  background-color: #f4f6f9;
+  color: #0f172a;
+  font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+}
+
+/* Native Modal Dialog Scroll Containment */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+dialog::backdrop {
+  background: rgba(15, 23, 42, 0.6);
+  backdrop-filter: blur(2px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* Custom Scrollbar */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: #f1f5f9;
+}
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+/* FullCalendar Enterprise Navy & Gold Theme */
+.fc {
+  --fc-border-color: #e2e8f0;
+  --fc-button-bg-color: #1d3557;
+  --fc-button-border-color: #1d3557;
+  --fc-button-hover-bg-color: #14243a;
+  --fc-button-hover-border-color: #14243a;
+  --fc-button-active-bg-color: #14243a;
+  --fc-button-active-border-color: #c5a45b;
+  --fc-today-bg-color: rgba(197, 164, 91, 0.08);
+  font-size: 0.875rem;
+}
+.fc .fc-toolbar-title {
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: #14243a;
+}
+.fc .fc-col-header-cell {
+  background-color: #f8fafc;
+  padding: 8px 0;
+  font-weight: 600;
+  color: #334155;
+}
+.fc .fc-event {
+  border-radius: 4px;
+  padding: 2px 5px;
+  font-size: 0.78rem;
+  font-weight: 500;
+  cursor: pointer;
+}

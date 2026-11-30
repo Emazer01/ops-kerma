@@ -1,0 +1,276 @@
+'use client';
+
+import React, { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import FullCalendar from '@fullcalendar/react';
+import dayGridPlugin from '@fullcalendar/daygrid';
+import timeGridPlugin from '@fullcalendar/timegrid';
+import listPlugin from '@fullcalendar/list';
+import interactionPlugin, { EventDragStartArg } from '@fullcalendar/interaction';
+import { EventDropArg, EventClickArg, DateSelectArg } from '@fullcalendar/core';
+import { Plus, AlertTriangle } from 'lucide-react';
+import { AppShell } from '@/components/layout/AppShell';
+import { Button } from '@/components/ui/Button';
+import { Card, CardContent } from '@/components/ui/Primitives';
+import { Modal } from '@/components/ui/Modal';
+import { useToast } from '@/components/ui/ToastProvider';
+import { useAuth } from '@/context/AuthContext';
+import { apiFetch, ApiError } from '@/lib/api';
+import { ACTIVITY_STATUS_META } from '@/lib/constants';
+import { ActivityType, ConflictDetail, Country, Personnel } from '@/lib/types';
+import { formatDateId } from '@/lib/utils';
+
+interface CalendarEvent {
+  id: string;
+  title: string;
+  start: string;
+  end: string;
+  allDay: boolean;
+  backgroundColor: string;
+  borderColor: string;
+  extendedProps: {
+    status: string;
+    activityType: string;
+    locationCity?: string;
+    locationCountry?: string;
+    venueName?: string;
+  };
+}
+
+export default function CalendarPage() {
+  const router = useRouter();
+  const { hasPermission } = useAuth();
+  const { showToast } = useToast();
+
+  const [events, setEvents] = useState<CalendarEvent[]>([]);
+  const [types, setTypes] = useState<ActivityType[]>([]);
+  const [countries, setCountries] = useState<Country[]>([]);
+  const [personnel, setPersonnel] = useState<Personnel[]>([]);
+
+  const [activityTypeId, setActivityTypeId] = useState('');
+  const [countryId, setCountryId] = useState('');
+  const [status, setStatus] = useState('');
+  const [personnelId, setPersonnelId] = useState('');
+  const [locationFilter, setLocationFilter] = useState('');
+
+  const [conflictModal, setConflictModal] = useState<{
+    open: boolean;
+    conflicts: ConflictDetail[];
+    pendingDrop?: { id: string; startDate: string; endDate: string; revert: () => void };
+  }>({ open: false, conflicts: [] });
+
+  useEffect(() => {
+    Promise.all([
+      apiFetch<{ data: ActivityType[] }>('/master/activity-types'),
+      apiFetch<{ data: Country[] }>('/master/countries'),
+      apiFetch<{ data: Personnel[] }>('/master/personnel'),
+    ]).then(([tRes, cRes, pRes]) => {
+      setTypes(tRes.data);
+      setCountries(cRes.data);
+      setPersonnel(pRes.data);
+    });
+  }, []);
+
+  const loadEvents = useCallback(async () => {
+    const params = new URLSearchParams({
+      ...(activityTypeId ? { activityTypeId } : {}),
+      ...(countryId ? { countryId } : {}),
+      ...(status ? { status } : {}),
+      ...(personnelId ? { personnelId } : {}),
+      ...(locationFilter ? { locationScope: locationFilter } : {}),
+    });
+    const res = await apiFetch<{ data: CalendarEvent[] }>(`/activities/calendar?${params.toString()}`);
+    setEvents(res.data);
+  }, [activityTypeId, countryId, status, personnelId, locationFilter]);
+
+  useEffect(() => {
+    loadEvents();
+  }, [loadEvents]);
+
+  const handleEventClick = (info: EventClickArg) => {
+    router.push(`/activities/${info.event.id}`);
+  };
+
+  const handleDateSelect = (info: DateSelectArg) => {
+    if (!hasPermission('activity:create')) return;
+    router.push(`/activities/new?date=${info.startStr.split('T')[0]}`);
+  };
+
+  const applyReschedule = async (id: string, startDate: string, endDate: string, overrideConflicts: boolean) => {
+    await apiFetch(`/activities/${id}/reschedule`, {
+      method: 'PATCH',
+      body: JSON.stringify({ startDate, endDate, overrideConflicts }),
+    });
+    showToast({ type: 'success', title: 'Jadwal Diperbarui', message: 'Perubahan jadwal kalender tersimpan.' });
+    loadEvents();
+  };
+
+  const handleEventDrop = async (info: EventDropArg) => {
+    if (!hasPermission('activity:reschedule')) {
+      info.revert();
+      showToast({ type: 'error', title: 'Akses Ditolak', message: 'Anda tidak memiliki izin mengubah jadwal.' });
+      return;
+    }
+
+    const startStr = info.event.startStr.split('T')[0];
+    let endStr = startStr;
+    if (info.event.end) {
+      const endObj = new Date(info.event.end);
+      if (info.event.allDay) {
+        endObj.setDate(endObj.getDate() - 1);
+      }
+      endStr = endObj.toISOString().split('T')[0];
+      if (endStr < startStr) endStr = startStr;
+    }
+
+    try {
+      await applyReschedule(info.event.id, startStr, endStr, false);
+    } catch (err: unknown) {
+      if (err instanceof ApiError && err.status === 409 && err.code === 'SCHEDULE_CONFLICT') {
+        const d = err.data as { conflicts?: ConflictDetail[] };
+        setConflictModal({
+          open: true,
+          conflicts: d.conflicts || [],
+          pendingDrop: { id: info.event.id, startDate: startStr, endDate: endStr, revert: info.revert },
+        });
+      } else {
+        info.revert();
+        showToast({ type: 'error', title: 'Gagal', message: err instanceof Error ? err.message : 'Gagal mengubah jadwal.' });
+      }
+    }
+  };
+
+  return (
+    <AppShell>
+      <div className="space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h1 className="text-lg font-bold text-[#14243A]">Kalender & Rencana Jadwal Kegiatan</h1>
+            <p className="text-xs text-slate-500">
+              Visualisasi jadwal multi-tampilan (Bulan, Minggu, Hari, List, Agenda). Seret kegiatan untuk ubah jadwal.
+            </p>
+          </div>
+          {hasPermission('activity:create') && (
+            <Link href="/activities/new">
+              <Button size="sm"><Plus className="h-4 w-4" /> Tambah Kegiatan</Button>
+            </Link>
+          )}
+        </div>
+
+        {/* Filter Bar */}
+        <Card className="p-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+          <select value={activityTypeId} onChange={(e) => setActivityTypeId(e.target.value)} className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs">
+            <option value="">Semua Jenis Kegiatan</option>
+            {types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+          </select>
+          <select value={countryId} onChange={(e) => setCountryId(e.target.value)} className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs">
+            <option value="">Semua Negara</option>
+            {countries.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+          <select value={locationFilter} onChange={(e) => setLocationFilter(e.target.value)} className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs">
+            <option value="">Semua Lokasi (RI / Luar RI)</option>
+            <option value="INDONESIA">Indonesia</option>
+            <option value="LUAR_INDONESIA">Luar Indonesia</option>
+          </select>
+          <select value={status} onChange={(e) => setStatus(e.target.value)} className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs">
+            <option value="">Semua Status</option>
+            {Object.entries(ACTIVITY_STATUS_META).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+          </select>
+          <select value={personnelId} onChange={(e) => setPersonnelId(e.target.value)} className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs">
+            <option value="">Semua Personel</option>
+            {personnel.map((p) => <option key={p.id} value={p.id}>{p.fullName}</option>)}
+          </select>
+        </Card>
+
+        {/* Legend */}
+        <div className="flex flex-wrap gap-3 text-xs">
+          {types.map((t) => (
+            <div key={t.id} className="flex items-center gap-1.5">
+              <span className="h-3 w-3 rounded-sm" style={{ backgroundColor: t.color }} />
+              <span className="text-slate-600">{t.name}</span>
+            </div>
+          ))}
+        </div>
+
+        <Card>
+          <CardContent className="p-4">
+            <FullCalendar
+              plugins={[dayGridPlugin, timeGridPlugin, listPlugin, interactionPlugin]}
+              initialView="dayGridMonth"
+              locale="id"
+              headerToolbar={{
+                left: 'prev,next today',
+                center: 'title',
+                right: 'dayGridMonth,timeGridWeek,timeGridDay,listMonth,listYear',
+              }}
+              buttonText={{
+                today: 'Hari Ini',
+                month: 'Bulan',
+                week: 'Minggu',
+                day: 'Hari',
+                listMonth: 'List',
+                listYear: 'Agenda',
+              }}
+              events={events}
+              editable={hasPermission('activity:reschedule')}
+              selectable={hasPermission('activity:create')}
+              select={handleDateSelect}
+              eventClick={handleEventClick}
+              eventDrop={handleEventDrop}
+              height="auto"
+            />
+          </CardContent>
+        </Card>
+      </div>
+
+      <Modal
+        open={conflictModal.open}
+        onClose={() => {
+          conflictModal.pendingDrop?.revert();
+          setConflictModal({ open: false, conflicts: [] });
+        }}
+        title="Konflik Jadwal Terdeteksi"
+      >
+        <div className="space-y-4">
+          <div className="flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+            <AlertTriangle className="h-5 w-5 shrink-0 text-[#D97706]" />
+            <div>
+              <p className="font-semibold">Perubahan tanggal menyebabkan bentrok jadwal:</p>
+              <ul className="mt-2 list-disc pl-4 space-y-1">
+                {conflictModal.conflicts.map((c, idx) => (
+                  <li key={idx}>
+                    <strong>{c.personnelName || c.venueName}</strong> — {c.activityTitle} ({formatDateId(c.startDate)})
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button
+              variant="outline"
+              onClick={() => {
+                conflictModal.pendingDrop?.revert();
+                setConflictModal({ open: false, conflicts: [] });
+              }}
+            >
+              Batalkan Perubahan
+            </Button>
+            <Button
+              variant="gold"
+              onClick={async () => {
+                const pd = conflictModal.pendingDrop;
+                setConflictModal({ open: false, conflicts: [] });
+                if (pd) {
+                  await applyReschedule(pd.id, pd.startDate, pd.endDate, true);
+                }
+              }}
+            >
+              Tetap Pindahkan (Override)
+            </Button>
+          </div>
+        </div>
+      </Modal>
+    </AppShell>
+  );
+}

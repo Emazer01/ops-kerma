@@ -1,0 +1,138 @@
+const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api';
+
+export class ApiError extends Error {
+  status: number;
+  code?: string;
+  data?: unknown;
+
+  constructor(status: number, message: string, code?: string, data?: unknown) {
+    super(message);
+    this.status = status;
+    this.code = code;
+    this.data = data;
+  }
+}
+
+export function getStoredTokens() {
+  if (typeof window === 'undefined') return { accessToken: null, refreshToken: null };
+  return {
+    accessToken: localStorage.getItem('kerma_access_token'),
+    refreshToken: localStorage.getItem('kerma_refresh_token'),
+  };
+}
+
+export function setStoredTokens(accessToken: string, refreshToken?: string) {
+  if (typeof window === 'undefined') return;
+  localStorage.setItem('kerma_access_token', accessToken);
+  if (refreshToken) localStorage.setItem('kerma_refresh_token', refreshToken);
+}
+
+export function clearStoredTokens() {
+  if (typeof window === 'undefined') return;
+  localStorage.removeItem('kerma_access_token');
+  localStorage.removeItem('kerma_refresh_token');
+}
+
+async function refreshAccessToken(): Promise<string | null> {
+  const { refreshToken } = getStoredTokens();
+  if (!refreshToken) return null;
+  try {
+    const res = await fetch(`${API_BASE}/auth/refresh`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken }),
+    });
+    if (!res.ok) return null;
+    const json = await res.json();
+    if (json?.data?.accessToken) {
+      setStoredTokens(json.data.accessToken, json.data.refreshToken);
+      return json.data.accessToken;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export async function apiFetch<T = unknown>(
+  endpoint: string,
+  options: RequestInit & { skipAuth?: boolean } = {}
+): Promise<T> {
+  const { skipAuth, headers, ...rest } = options;
+  const { accessToken } = getStoredTokens();
+
+  const buildHeaders = (token: string | null) => {
+    const h = new Headers(headers || {});
+    if (!h.has('Content-Type') && !(rest.body instanceof FormData)) {
+      h.set('Content-Type', 'application/json');
+    }
+    if (!skipAuth && token) {
+      h.set('Authorization', `Bearer ${token}`);
+    }
+    return h;
+  };
+
+  let res = await fetch(`${API_BASE}${endpoint}`, {
+    ...rest,
+    headers: buildHeaders(accessToken),
+  });
+
+  if (res.status === 401 && !skipAuth) {
+    const newToken = await refreshAccessToken();
+    if (newToken) {
+      res = await fetch(`${API_BASE}${endpoint}`, {
+        ...rest,
+        headers: buildHeaders(newToken),
+      });
+    } else {
+      clearStoredTokens();
+    }
+  }
+
+  const contentType = res.headers.get('content-type') || '';
+  if (!res.ok) {
+    let errBody: Record<string, unknown> = {};
+    if (contentType.includes('application/json')) {
+      errBody = await res.json().catch(() => ({}));
+    }
+    throw new ApiError(
+      res.status,
+      (errBody.message as string) || `Permintaan gagal (${res.status})`,
+      errBody.code as string | undefined,
+      errBody
+    );
+  }
+
+  if (contentType.includes('application/json')) {
+    return res.json() as Promise<T>;
+  }
+  return res as unknown as T;
+}
+
+export async function fetchAuthorizedBlob(endpoint: string): Promise<{ blob: Blob; contentType: string; fileName?: string }> {
+  const { accessToken } = getStoredTokens();
+  const res = await fetch(`${API_BASE}${endpoint}`, {
+    headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
+  });
+  if (!res.ok) {
+    throw new ApiError(res.status, 'Gagal mengunduh berkas dari server.');
+  }
+  const contentType = res.headers.get('content-type') || 'application/octet-stream';
+  const disp = res.headers.get('content-disposition') || '';
+  const match = disp.match(/filename\*=UTF-8''([^;]+)|filename="([^"]+)"/i);
+  const fileName = match ? decodeURIComponent(match[1] || match[2]) : undefined;
+  const blob = await res.blob();
+  return { blob, contentType, fileName };
+}
+
+export async function downloadAuthorizedFile(endpoint: string, fallbackName = 'dokumen') {
+  const { blob, fileName } = await fetchAuthorizedBlob(endpoint);
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName || fallbackName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 3000);
+}

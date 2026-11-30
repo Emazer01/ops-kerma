@@ -1,0 +1,651 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ==================== ENUMS ====================
+
+enum RoleCode {
+  ADMIN
+  STAF
+  KABID
+}
+
+enum ActivityScope {
+  DALAM_NEGERI
+  LUAR_NEGERI
+}
+
+enum OrganizerOrigin {
+  DALAM_NEGERI
+  LUAR_NEGERI
+  ORGANISASI_INTERNASIONAL
+  LAINNYA
+}
+
+enum LocationScope {
+  INDONESIA
+  LUAR_INDONESIA
+}
+
+enum ExecutionFormat {
+  OFFLINE
+  ONLINE
+  HYBRID
+}
+
+enum DateMode {
+  SINGLE_DATE
+  DATE_RANGE
+}
+
+enum ActivityStatus {
+  DRAFT
+  PLANNED
+  PREPARATION
+  READY
+  ON_GOING
+  COMPLETED
+  POSTPONED
+  CANCELLED
+}
+
+enum PrepDocumentCategory {
+  SURAT_UNDANGAN
+  TOR_KERANGKA_ACUAN
+  RUNDOWN_KEGIATAN
+  SURAT_PERINTAH
+  DOKUMEN_COUNTERPART
+  LAINNYA
+}
+
+enum ReportStatus {
+  BELUM_DILAPORKAN
+  DRAFT_LAPORAN
+  MENUNGGU_REVIEW
+  LAPORAN_LENGKAP
+  PERLU_REVISI
+}
+
+enum ReportDocumentCategory {
+  LAPORAN_PELAKSANAAN
+  LAPORAN_HASIL
+  NOTULENSI
+  EXECUTIVE_SUMMARY
+  DOKUMEN_TINDAK_LANJUT
+  LAINNYA
+}
+
+enum PhotoCategory {
+  FOTO_KEGIATAN
+  FOTO_PERTEMUAN
+  FOTO_BERSAMA
+  DOKUMENTASI_LAINNYA
+}
+
+enum ReviewDecision {
+  APPROVED
+  REVISION_REQUIRED
+  COMMENT
+}
+
+enum ArchiveCategory {
+  LAPORAN_INFORMASI_COUNTERPART
+  LAPORAN_KUNJUNGAN
+  LAPORAN_PERTEMUAN
+  LAPORAN_KERJA_SAMA
+  LAPORAN_TRAINING_COURSE
+  LAPORAN_KEGIATAN_INTERNASIONAL
+  LAIN_LAIN
+}
+
+// ==================== RBAC & USERS ====================
+
+model Role {
+  id              String           @id @default(uuid()) @db.Uuid
+  code            RoleCode         @unique
+  name            String
+  description     String?
+  createdAt       DateTime         @default(now()) @map("created_at")
+  updatedAt       DateTime         @updatedAt @map("updated_at")
+  users           User[]
+  rolePermissions RolePermission[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id              String           @id @default(uuid()) @db.Uuid
+  code            String           @unique
+  module          String
+  description     String?
+  createdAt       DateTime         @default(now()) @map("created_at")
+  rolePermissions RolePermission[]
+
+  @@map("permissions")
+}
+
+model RolePermission {
+  id           String     @id @default(uuid()) @db.Uuid
+  roleId       String     @map("role_id") @db.Uuid
+  permissionId String     @map("permission_id") @db.Uuid
+  createdAt    DateTime   @default(now()) @map("created_at")
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@unique([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model User {
+  id           String    @id @default(uuid()) @db.Uuid
+  email        String    @unique
+  passwordHash String    @map("password_hash")
+  fullName     String    @map("full_name")
+  nip          String?
+  rank         String?
+  position     String?
+  bidang       String?
+  unit         String?
+  phone        String?
+  personnelId  String?   @unique @map("personnel_id") @db.Uuid
+  roleId       String    @map("role_id") @db.Uuid
+  isActive     Boolean   @default(true) @map("is_active")
+  lastLoginAt  DateTime? @map("last_login_at")
+  deletedAt    DateTime? @map("deleted_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  role                    Role                    @relation(fields: [roleId], references: [id])
+  personnel               Personnel?              @relation(fields: [personnelId], references: [id])
+  createdActivities       Activity[]              @relation("ActivityCreatedBy")
+  updatedActivities       Activity[]              @relation("ActivityUpdatedBy")
+  uploadedPrepDocs        ActivityDocument[]      @relation("PrepDocUploadedBy")
+  createdReports          ActivityReport[]        @relation("ReportCreatedBy")
+  updatedReports          ActivityReport[]        @relation("ReportUpdatedBy")
+  uploadedReportDocs      ActivityReportDocument[] @relation("ReportDocUploadedBy")
+  uploadedPhotos          ActivityDocumentation[] @relation("PhotoUploadedBy")
+  reviews                 ActivityReview[]        @relation("ReviewerUser")
+  timelineEvents          ActivityTimeline[]      @relation("TimelineActor")
+  createdArchives         CounterpartArchive[]    @relation("ArchiveCreatedBy")
+  updatedArchives         CounterpartArchive[]    @relation("ArchiveUpdatedBy")
+  uploadedArchiveDocs     ArchiveDocument[]       @relation("ArchiveDocUploadedBy")
+  notifications           Notification[]
+  auditLogs               AuditLog[]
+
+  @@index([roleId])
+  @@index([deletedAt])
+  @@map("users")
+}
+
+// ==================== MASTER DATA ====================
+
+model ActivityType {
+  id          String     @id @default(uuid()) @db.Uuid
+  code        String     @unique
+  name        String     @unique
+  description String?
+  color       String     @default("#1D3557")
+  isOther     Boolean    @default(false) @map("is_other")
+  isActive    Boolean    @default(true) @map("is_active")
+  sortOrder   Int        @default(0) @map("sort_order")
+  createdAt   DateTime   @default(now()) @map("created_at")
+  updatedAt   DateTime   @updatedAt @map("updated_at")
+  activities  Activity[]
+
+  @@map("activity_types")
+}
+
+model Personnel {
+  id                 String              @id @default(uuid()) @db.Uuid
+  fullName           String              @map("full_name")
+  nip                String?             @unique
+  rank               String?
+  position           String?
+  bidang             String?
+  unit               String?
+  email              String?
+  phone              String?
+  isActive           Boolean             @default(true) @map("is_active")
+  deletedAt          DateTime?           @map("deleted_at")
+  createdAt          DateTime            @default(now()) @map("created_at")
+  updatedAt          DateTime            @updatedAt @map("updated_at")
+  activityPersonnel  ActivityPersonnel[]
+  user               User?
+
+  @@index([fullName])
+  @@index([isActive])
+  @@index([deletedAt])
+  @@map("personnel")
+}
+
+model Country {
+  id                  String               @id @default(uuid()) @db.Uuid
+  iso2                String               @unique @db.VarChar(2)
+  iso3                String?              @db.VarChar(3)
+  name                String               @unique
+  region              String?
+  isActive            Boolean              @default(true) @map("is_active")
+  createdAt           DateTime             @default(now()) @map("created_at")
+  updatedAt           DateTime             @updatedAt @map("updated_at")
+  locations           Location[]
+  counterparts        Counterpart[]
+  locationActivities  Activity[]           @relation("ActivityLocationCountry")
+  counterpartArchives CounterpartArchive[]
+
+  @@index([name])
+  @@map("countries")
+}
+
+model Location {
+  id         String     @id @default(uuid()) @db.Uuid
+  countryId  String     @map("country_id") @db.Uuid
+  province   String?
+  city       String
+  isActive   Boolean    @default(true) @map("is_active")
+  createdAt  DateTime   @default(now()) @map("created_at")
+  updatedAt  DateTime   @updatedAt @map("updated_at")
+
+  country    Country    @relation(fields: [countryId], references: [id])
+  venues     Venue[]
+  activities Activity[]
+
+  @@unique([countryId, province, city])
+  @@index([countryId])
+  @@map("locations")
+}
+
+model Venue {
+  id         String     @id @default(uuid()) @db.Uuid
+  locationId String     @map("location_id") @db.Uuid
+  name       String
+  address    String?
+  isActive   Boolean    @default(true) @map("is_active")
+  createdAt  DateTime   @default(now()) @map("created_at")
+  updatedAt  DateTime   @updatedAt @map("updated_at")
+
+  location   Location   @relation(fields: [locationId], references: [id])
+  activities Activity[]
+
+  @@index([locationId])
+  @@map("venues")
+}
+
+model Counterpart {
+  id                  String                @id @default(uuid()) @db.Uuid
+  name                String
+  countryId           String                @map("country_id") @db.Uuid
+  institution         String?
+  organization        String?
+  counterpartType     String?               @map("counterpart_type")
+  contactPerson       String?               @map("contact_person")
+  contactEmail        String?               @map("contact_email")
+  contactPhone        String?               @map("contact_phone")
+  notes               String?
+  isActive            Boolean               @default(true) @map("is_active")
+  deletedAt           DateTime?             @map("deleted_at")
+  createdAt           DateTime              @default(now()) @map("created_at")
+  updatedAt           DateTime              @updatedAt @map("updated_at")
+
+  country             Country               @relation(fields: [countryId], references: [id])
+  activityCounterparts ActivityCounterpart[]
+  counterpartArchives CounterpartArchive[]
+
+  @@index([countryId])
+  @@index([name])
+  @@index([deletedAt])
+  @@map("counterparts")
+}
+
+// ==================== MODULE B: ACTIVITY PLANNING ====================
+
+model Activity {
+  id                      String           @id @default(uuid()) @db.Uuid
+  title                   String
+  activityTypeId          String           @map("activity_type_id") @db.Uuid
+  customActivityType      String?          @map("custom_activity_type")
+  description             String?
+  organizerInstitution    String?          @map("organizer_institution")
+
+  // Klasifikasi terpisah 4 dimensi
+  scope                   ActivityScope    @default(DALAM_NEGERI)
+  organizerOrigin         OrganizerOrigin  @default(DALAM_NEGERI) @map("organizer_origin")
+  locationScope           LocationScope    @default(INDONESIA) @map("location_scope")
+  executionFormat         ExecutionFormat  @default(OFFLINE) @map("execution_format")
+
+  // Lokasi kegiatan (terpisah dari negara counterpart)
+  locationCountryId       String?          @map("location_country_id") @db.Uuid
+  locationId              String?          @map("location_id") @db.Uuid
+  venueId                 String?          @map("venue_id") @db.Uuid
+  locationProvince        String?          @map("location_province")
+  locationCity            String?          @map("location_city")
+  locationAddress         String?          @map("location_address")
+  venueName               String?          @map("venue_name")
+
+  // Waktu kegiatan
+  dateMode                DateMode         @default(SINGLE_DATE) @map("date_mode")
+  startDate               DateTime         @map("start_date") @db.Date
+  endDate                 DateTime         @map("end_date") @db.Date
+  startTime               String?          @map("start_time") @db.VarChar(10)
+  endTime                 String?          @map("end_time") @db.VarChar(10)
+  timezone                String           @default("Asia/Jakarta")
+
+  // Catatan & Status
+  notes                   String?
+  additionalInfo          String?          @map("additional_info")
+  preparationInstructions String?          @map("preparation_instructions")
+  status                  ActivityStatus   @default(PLANNED)
+
+  // Audit fields
+  createdById             String           @map("created_by_id") @db.Uuid
+  updatedById             String?          @map("updated_by_id") @db.Uuid
+  deletedAt               DateTime?        @map("deleted_at")
+  createdAt               DateTime         @default(now()) @map("created_at")
+  updatedAt               DateTime         @updatedAt @map("updated_at")
+
+  activityType            ActivityType     @relation(fields: [activityTypeId], references: [id])
+  locationCountry         Country?         @relation("ActivityLocationCountry", fields: [locationCountryId], references: [id])
+  location                Location?        @relation(fields: [locationId], references: [id])
+  venue                   Venue?           @relation(fields: [venueId], references: [id])
+  createdBy               User             @relation("ActivityCreatedBy", fields: [createdById], references: [id])
+  updatedBy               User?            @relation("ActivityUpdatedBy", fields: [updatedById], references: [id])
+
+  personnel               ActivityPersonnel[]
+  counterparts            ActivityCounterpart[]
+  documents               ActivityDocument[]
+  report                  ActivityReport?
+  documentation           ActivityDocumentation[]
+  reviews                 ActivityReview[]
+  timeline                ActivityTimeline[]
+  archiveRelations        ArchiveActivityRelation[]
+
+  @@index([status])
+  @@index([startDate, endDate])
+  @@index([activityTypeId])
+  @@index([locationCountryId])
+  @@index([deletedAt])
+  @@map("activities")
+}
+
+model ActivityPersonnel {
+  id                  String     @id @default(uuid()) @db.Uuid
+  activityId          String     @map("activity_id") @db.Uuid
+  personnelId         String?    @map("personnel_id") @db.Uuid
+  isExternal          Boolean    @default(false) @map("is_external")
+  externalName        String?    @map("external_name")
+  externalRank        String?    @map("external_rank")
+  externalPosition    String?    @map("external_position")
+  externalInstitution String?    @map("external_institution")
+  isPic               Boolean    @default(false) @map("is_pic")
+  roleInActivity      String?    @map("role_in_activity")
+  createdAt           DateTime   @default(now()) @map("created_at")
+
+  activity  Activity   @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  personnel Personnel? @relation(fields: [personnelId], references: [id])
+
+  @@index([activityId])
+  @@index([personnelId])
+  @@map("activity_personnel")
+}
+
+model ActivityCounterpart {
+  id            String      @id @default(uuid()) @db.Uuid
+  activityId    String      @map("activity_id") @db.Uuid
+  counterpartId String      @map("counterpart_id") @db.Uuid
+  isPrimary     Boolean     @default(false) @map("is_primary")
+  roleNotes     String?     @map("role_notes")
+  createdAt     DateTime    @default(now()) @map("created_at")
+
+  activity    Activity    @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  counterpart Counterpart @relation(fields: [counterpartId], references: [id])
+
+  @@unique([activityId, counterpartId])
+  @@index([counterpartId])
+  @@map("activity_counterparts")
+}
+
+model ActivityDocument {
+  id           String               @id @default(uuid()) @db.Uuid
+  activityId   String               @map("activity_id") @db.Uuid
+  category     PrepDocumentCategory @default(LAINNYA)
+  title        String?
+  originalName String               @map("original_name")
+  storageKey   String               @map("storage_key")
+  mimeType     String               @map("mime_type")
+  fileSize     Int                  @map("file_size")
+  uploadedById String               @map("uploaded_by_id") @db.Uuid
+  createdAt    DateTime             @default(now()) @map("created_at")
+
+  activity   Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  uploadedBy User     @relation("PrepDocUploadedBy", fields: [uploadedById], references: [id])
+
+  @@index([activityId])
+  @@map("activity_documents")
+}
+
+// ==================== MODULE C: HISTORY & REPORTING ====================
+
+model ActivityReport {
+  id               String       @id @default(uuid()) @db.Uuid
+  activityId       String       @unique @map("activity_id") @db.Uuid
+  reportStatus     ReportStatus @default(BELUM_DILAPORKAN) @map("report_status")
+  executionSummary String?      @map("execution_summary")
+  results          String?
+  conclusions      String?
+  followUp         String?      @map("follow_up")
+  requiresFollowUp Boolean      @default(false) @map("requires_follow_up")
+  submittedAt      DateTime?    @map("submitted_at")
+  approvedAt       DateTime?    @map("approved_at")
+  createdById      String?      @map("created_by_id") @db.Uuid
+  updatedById      String?      @map("updated_by_id") @db.Uuid
+  createdAt        DateTime     @default(now()) @map("created_at")
+  updatedAt        DateTime     @updatedAt @map("updated_at")
+
+  activity  Activity                 @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  createdBy User?                    @relation("ReportCreatedBy", fields: [createdById], references: [id])
+  updatedBy User?                    @relation("ReportUpdatedBy", fields: [updatedById], references: [id])
+  documents ActivityReportDocument[]
+
+  @@index([reportStatus])
+  @@map("activity_reports")
+}
+
+model ActivityReportDocument {
+  id           String                 @id @default(uuid()) @db.Uuid
+  reportId     String                 @map("report_id") @db.Uuid
+  category     ReportDocumentCategory @default(LAINNYA)
+  title        String?
+  originalName String                 @map("original_name")
+  storageKey   String                 @map("storage_key")
+  mimeType     String                 @map("mime_type")
+  fileSize     Int                    @map("file_size")
+  uploadedById String                 @map("uploaded_by_id") @db.Uuid
+  createdAt    DateTime               @default(now()) @map("created_at")
+
+  report     ActivityReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  uploadedBy User           @relation("ReportDocUploadedBy", fields: [uploadedById], references: [id])
+
+  @@index([reportId])
+  @@map("activity_report_documents")
+}
+
+model ActivityDocumentation {
+  id           String        @id @default(uuid()) @db.Uuid
+  activityId   String        @map("activity_id") @db.Uuid
+  category     PhotoCategory @default(FOTO_KEGIATAN)
+  caption      String?
+  description  String?
+  originalName String        @map("original_name")
+  storageKey   String        @map("storage_key")
+  mimeType     String        @map("mime_type")
+  fileSize     Int           @map("file_size")
+  uploadedById String        @map("uploaded_by_id") @db.Uuid
+  createdAt    DateTime      @default(now()) @map("created_at")
+
+  activity   Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  uploadedBy User     @relation("PhotoUploadedBy", fields: [uploadedById], references: [id])
+
+  @@index([activityId])
+  @@map("activity_documentation")
+}
+
+model ActivityReview {
+  id         String         @id @default(uuid()) @db.Uuid
+  activityId String         @map("activity_id") @db.Uuid
+  reviewerId String         @map("reviewer_id") @db.Uuid
+  decision   ReviewDecision
+  notes      String?
+  createdAt  DateTime       @default(now()) @map("created_at")
+
+  activity Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  reviewer User     @relation("ReviewerUser", fields: [reviewerId], references: [id])
+
+  @@index([activityId])
+  @@map("activity_reviews")
+}
+
+model ActivityTimeline {
+  id          String   @id @default(uuid()) @db.Uuid
+  activityId  String   @map("activity_id") @db.Uuid
+  actorId     String?  @map("actor_id") @db.Uuid
+  eventType   String   @map("event_type")
+  title       String
+  description String?
+  metadata    Json?
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  activity Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  actor    User?    @relation("TimelineActor", fields: [actorId], references: [id])
+
+  @@index([activityId, createdAt])
+  @@map("activity_timeline")
+}
+
+// ==================== MODULE D: COUNTERPART ARCHIVE ====================
+
+model CounterpartArchive {
+  id                  String          @id @default(uuid()) @db.Uuid
+  title               String
+  counterpartId       String?         @map("counterpart_id") @db.Uuid
+  counterpartName     String          @map("counterpart_name")
+  countryId           String          @map("country_id") @db.Uuid
+  institution         String?
+  category            ArchiveCategory @default(LAPORAN_INFORMASI_COUNTERPART)
+  customCategory      String?         @map("custom_category")
+  reportDate          DateTime        @map("report_date") @db.Date
+  relatedActivityDate DateTime?       @map("related_activity_date") @db.Date
+  informationSource   String?         @map("information_source")
+  summary             String?
+  tags                String[]        @default([])
+  notes               String?
+  createdById         String          @map("created_by_id") @db.Uuid
+  updatedById         String?         @map("updated_by_id") @db.Uuid
+  deletedAt           DateTime?       @map("deleted_at")
+  createdAt           DateTime        @default(now()) @map("created_at")
+  updatedAt           DateTime        @updatedAt @map("updated_at")
+
+  counterpart       Counterpart?              @relation(fields: [counterpartId], references: [id])
+  country           Country                   @relation(fields: [countryId], references: [id])
+  createdBy         User                      @relation("ArchiveCreatedBy", fields: [createdById], references: [id])
+  updatedBy         User?                     @relation("ArchiveUpdatedBy", fields: [updatedById], references: [id])
+  documents         ArchiveDocument[]
+  activityRelations ArchiveActivityRelation[]
+
+  @@index([countryId])
+  @@index([counterpartId])
+  @@index([category])
+  @@index([reportDate])
+  @@index([deletedAt])
+  @@map("counterpart_archives")
+}
+
+model ArchiveDocument {
+  id            String             @id @default(uuid()) @db.Uuid
+  archiveId     String             @map("archive_id") @db.Uuid
+  documentGroup String             @map("document_group")
+  version       Int                @default(1)
+  isLatest      Boolean            @default(true) @map("is_latest")
+  originalName  String             @map("original_name")
+  storageKey    String             @map("storage_key")
+  mimeType      String             @map("mime_type")
+  fileSize      Int                @map("file_size")
+  notes         String?
+  uploadedById  String             @map("uploaded_by_id") @db.Uuid
+  createdAt     DateTime           @default(now()) @map("created_at")
+
+  archive    CounterpartArchive @relation(fields: [archiveId], references: [id], onDelete: Cascade)
+  uploadedBy User               @relation("ArchiveDocUploadedBy", fields: [uploadedById], references: [id])
+
+  @@index([archiveId])
+  @@index([archiveId, documentGroup])
+  @@map("archive_documents")
+}
+
+model ArchiveActivityRelation {
+  id         String             @id @default(uuid()) @db.Uuid
+  archiveId  String             @map("archive_id") @db.Uuid
+  activityId String             @map("activity_id") @db.Uuid
+  notes      String?
+  createdAt  DateTime           @default(now()) @map("created_at")
+
+  archive  CounterpartArchive @relation(fields: [archiveId], references: [id], onDelete: Cascade)
+  activity Activity           @relation(fields: [activityId], references: [id], onDelete: Cascade)
+
+  @@unique([archiveId, activityId])
+  @@index([activityId])
+  @@map("archive_activity_relations")
+}
+
+// ==================== SYSTEM SUPPORT ====================
+
+model Notification {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  type      String
+  title     String
+  message   String
+  link      String?
+  isRead    Boolean  @default(false) @map("is_read")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead])
+  @@map("notifications")
+}
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String?  @map("user_id") @db.Uuid
+  userEmail  String?  @map("user_email")
+  userRole   String?  @map("user_role")
+  action     String
+  entity     String
+  entityId   String?  @map("entity_id")
+  details    Json?
+  ipAddress  String?  @map("ip_address")
+  userAgent  String?  @map("user_agent")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  user User? @relation(fields: [userId], references: [id])
+
+  @@index([action, entity])
+  @@index([userId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+model SystemSetting {
+  id          String   @id @default(uuid()) @db.Uuid
+  key         String   @unique
+  value       Json
+  description String?
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("system_settings")
+}
