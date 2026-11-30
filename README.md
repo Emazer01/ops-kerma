@@ -77,3 +77,23 @@ Aplikasi web enterprise-grade untuk mengelola seluruh siklus kegiatan kerja sama
 2. Untuk Object Storage S3-compatible, atur `STORAGE_DRIVER=s3` beserta `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`.
 3. Build backend (`npm.cmd run build` -> `npm.cmd start`) dan frontend (`npm.cmd run build` -> `npm.cmd start`), di belakang reverse proxy HTTPS (Nginx/Caddy).
 4. Lakukan backup berkala PostgreSQL dengan `pg_dump` serta snapshot volume `uploads/` atau bucket S3.
+
+### Deploy Database ke Supabase
+Repositori ini sudah dilengkapi [supabase/config.toml](supabase/config.toml) dan migrasi SQL pada `supabase/migrations/` agar Supabase GitHub Integration / Supabase CLI otomatis mendeteksi skema database:
+
+1. **Deteksi Otomatis via GitHub Integration / Supabase CLI**:
+   - Hubungkan repositori ini di **Supabase Dashboard → Project Settings → Integrations → GitHub** (Supabase akan otomatis membaca `supabase/migrations/`).
+   - Atau dorong manual melalui Supabase CLI:
+     ```powershell
+     supabase link --project-ref <PROJECT_REF>
+     supabase db push
+     ```
+2. **Konfigurasi Environment Backend (`backend/.env`)**:
+   - `DATABASE_URL`: Gunakan URL **Transaction Pooler** port `6543` (`?pgbouncer=true&sslmode=require`).
+   - `DIRECT_URL`: Gunakan URL **Direct / Session Connection** port `5432` (`?sslmode=require`) untuk kebutuhan Prisma CLI.
+3. **Seed Data Awal ke Supabase**:
+   ```powershell
+   cd backend
+   npx.cmd prisma generate
+   npx.cmd tsx prisma/seed.ts
+   ```
