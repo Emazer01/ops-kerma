@@ -3,6 +3,8 @@
 @tailwind utilities;
 
 :root {
+  --font-inter: 'Inter';
+  --font-montserrat: 'Montserrat';
   --color-navy: #14243a;
   --color-dark-blue: #1d3557;
   --color-slate: #64748b;
