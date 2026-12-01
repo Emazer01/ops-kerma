@@ -12,7 +12,9 @@ export const env = {
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '8h',
   jwtRefreshExpiresIn: process.env.JWT_REFRESH_EXPIRES_IN || '7d',
   storageDriver: (process.env.STORAGE_DRIVER || 'local') as 'local' | 's3',
-  uploadDir: path.resolve(__dirname, '../../', process.env.UPLOAD_DIR || './uploads'),
+  uploadDir: process.env.VERCEL
+    ? '/tmp/uploads'
+    : path.resolve(__dirname, '../../', process.env.UPLOAD_DIR || './uploads'),
   maxFileSizeMb: Number(process.env.MAX_FILE_SIZE_MB || 25),
   corsOrigin: process.env.CORS_ORIGIN || 'http://localhost:3000',
   s3: {
