@@ -1,4 +1,6 @@
 import { Router, Request, Response, NextFunction } from 'express';
+import fs from 'fs';
+import path from 'path';
 import {
   ActivityStatus,
   PhotoCategory,
@@ -510,8 +512,13 @@ router.get(
 
       // Header
       doc.rect(0, 0, doc.page.width, 85).fill('#14243A');
-      doc.fillColor('#C5A45B').fontSize(10).text('SISTEM INFORMASI MANAJEMEN KEGIATAN KERJA SAMA', 50, 22);
-      doc.fillColor('#FFFFFF').fontSize(18).text('LAPORAN PELAKSANAAN KEGIATAN KERMA', 50, 38);
+      const logoPath = path.resolve(__dirname, '../../../assets/icon-dark.png');
+      const textX = fs.existsSync(logoPath) ? 105 : 50;
+      if (fs.existsSync(logoPath)) {
+        doc.image(logoPath, 48, 18, { width: 46, height: 46 });
+      }
+      doc.fillColor('#C5A45B').fontSize(10).text('SISTEM INFORMASI MANAJEMEN KEGIATAN KERJA SAMA', textX, 22);
+      doc.fillColor('#FFFFFF').fontSize(18).text('LAPORAN PELAKSANAAN KEGIATAN KERMA', textX, 38);
       doc.fillColor('#000000').moveDown(2.5);
 
       const addSection = (heading: string, content: string) => {

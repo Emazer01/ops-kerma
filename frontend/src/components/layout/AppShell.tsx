@@ -2,7 +2,6 @@
 
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Shield } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { Sidebar } from './Sidebar';
 import { Topbar } from './Topbar';
@@ -20,11 +19,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   if (loading || !user) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-[#14243A] text-white">
-        <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#C5A45B] text-[#14243A] animate-pulse">
-          <Shield className="h-6 w-6" />
-        </div>
-        <p className="mt-3 text-sm font-medium text-slate-300">Memuat OPERASIONAL KERMA...</p>
+      <div className="flex min-h-screen flex-col items-center justify-center bg-kerma-hero text-white">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/brand/icon-dark.png"
+          alt="Operasional Kerma"
+          className="h-16 w-16 rounded-2xl border border-[#C5A45B]/50 shadow-xl animate-pulse"
+        />
+        <p className="mt-4 font-heading text-sm font-semibold tracking-wider text-slate-200">
+          MEMUAT <span className="text-[#C5A45B]">OPERASIONAL KERMA</span>...
+        </p>
       </div>
     );
   }

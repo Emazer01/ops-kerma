@@ -16,7 +16,34 @@
 body {
   background-color: #f4f6f9;
   color: #0f172a;
+  font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-montserrat), var(--font-inter), ui-sans-serif, sans-serif;
+}
+
+.bg-kerma-hero {
+  background-color: #14243a;
+  background-image:
+    radial-gradient(rgba(197, 164, 91, 0.08) 1px, transparent 1px),
+    linear-gradient(135deg, #0d192b 0%, #14243a 55%, #1d3557 100%);
+  background-size: 20px 20px, 100% 100%;
+}
+
+.text-kerma-gold {
+  background: linear-gradient(180deg, #ebd082 0%, #c5a45b 58%, #9f7c34 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.kerma-accent-bar {
+  border-left: 3px solid #c5a45b;
+  padding-left: 0.65rem;
 }
 
 /* Native Modal Dialog Scroll Containment */

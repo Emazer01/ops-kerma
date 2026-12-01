@@ -16,7 +16,6 @@ import {
   FileBarChart2,
   ChevronDown,
   ChevronRight,
-  Shield,
   X,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
@@ -55,16 +54,24 @@ export function Sidebar({ mobileOpen, onClose }: SidebarProps) {
     );
 
   const navContent = (
-    <div className="flex h-full flex-col bg-[#14243A] text-white">
+    <div className="flex h-full flex-col bg-kerma-hero text-white">
       {/* Brand Header */}
-      <div className="flex h-16 items-center justify-between border-b border-white/10 px-4">
-        <Link href="/dashboard" className="flex items-center gap-2.5" onClick={onClose}>
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#C5A45B] text-[#14243A] shadow">
-            <Shield className="h-5 w-5" />
-          </div>
-          <div>
-            <p className="text-sm font-bold tracking-wider text-white">OPERASIONAL KERMA</p>
-            <p className="text-[10px] uppercase tracking-widest text-[#C5A45B]">Sistem Manajemen</p>
+      <div className="flex h-16 items-center justify-between border-b border-white/10 px-3.5">
+        <Link href="/dashboard" className="flex items-center gap-2.5 min-w-0" onClick={onClose}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/brand/icon-dark.png"
+            alt="Logo Operasional Kerma"
+            className="h-10 w-10 shrink-0 rounded-lg border border-[#C5A45B]/40 object-cover shadow-md"
+          />
+          <div className="min-w-0 border-l-2 border-[#C5A45B] pl-2.5">
+            <p className="font-heading text-xs font-extrabold tracking-wider leading-none truncate">
+              <span className="text-white">OPERASIONAL </span>
+              <span className="text-kerma-gold">KERMA</span>
+            </p>
+            <p className="mt-1 text-[9px] font-medium uppercase tracking-[0.14em] text-slate-300 truncate">
+              Operasional Kerja Sama
+            </p>
           </div>
         </Link>
         <button onClick={onClose} className="lg:hidden text-slate-300 hover:text-white">

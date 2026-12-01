@@ -101,24 +101,34 @@ export default function DashboardPage() {
   return (
     <AppShell>
       <div className="space-y-6">
-        {/* Page Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-          <div>
-            <h1 className="text-xl font-bold text-[#14243A]">Dashboard Monitoring Operasional KERMA</h1>
-            <p className="text-xs text-slate-500">
-              Pusat pemantauan rencana, pelaksanaan, pelaporan, dan tindak lanjut kegiatan kerja sama.
-            </p>
+        {/* Page Header Banner */}
+        <div className="rounded-xl bg-kerma-hero px-5 py-4 text-white shadow-sm border border-[#1D3557] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/brand/icon-dark.png"
+              alt="Logo Operasional Kerma"
+              className="hidden sm:block h-12 w-12 rounded-xl border border-[#C5A45B]/50 shadow"
+            />
+            <div className="kerma-accent-bar">
+              <h1 className="text-lg sm:text-xl font-bold tracking-wide text-white">
+                DASHBOARD <span className="text-kerma-gold">OPERASIONAL KERMA</span>
+              </h1>
+              <p className="text-xs text-slate-300">
+                Pusat pemantauan rencana, pelaksanaan, pelaporan, dan tindak lanjut kegiatan kerja sama.
+              </p>
+            </div>
           </div>
-          <div className="flex gap-2">
+          <div className="flex gap-2 shrink-0">
             <Link
               href="/calendar"
-              className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              className="rounded-lg border border-white/20 bg-white/10 px-3 py-2 text-xs font-medium text-white hover:bg-white/20 transition"
             >
               Lihat Kalender
             </Link>
             <Link
               href="/activities/new"
-              className="rounded-lg bg-[#1D3557] px-3 py-2 text-xs font-medium text-white hover:bg-[#14243A]"
+              className="rounded-lg bg-[#C5A45B] px-3.5 py-2 text-xs font-bold text-[#14243A] hover:bg-[#b89549] transition shadow-sm"
             >
               + Rencana Kegiatan Baru
             </Link>

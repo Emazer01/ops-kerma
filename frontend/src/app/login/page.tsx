@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Shield, Lock, Mail, Loader2 } from 'lucide-react';
+import { Lock, Mail, Loader2 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/components/ui/ToastProvider';
 import { Button } from '@/components/ui/Button';
@@ -43,14 +43,16 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-[#14243A] px-4 py-8">
-      <div className="w-full max-w-md rounded-2xl border border-white/10 bg-white shadow-2xl overflow-hidden">
-        <div className="bg-[#1D3557] px-6 py-7 text-center text-white border-b-4 border-[#C5A45B]">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-[#C5A45B] text-[#14243A] shadow-md">
-            <Shield className="h-7 w-7" />
-          </div>
-          <h1 className="mt-3 text-xl font-bold tracking-wider">OPERASIONAL KERMA</h1>
-          <p className="mt-1 text-xs text-slate-300">
+    <div className="min-h-screen flex items-center justify-center bg-kerma-hero px-4 py-8">
+      <div className="w-full max-w-md rounded-2xl border border-[#C5A45B]/30 bg-white shadow-2xl overflow-hidden">
+        <div className="bg-[#0F1D32] px-6 pt-6 pb-5 text-center text-white border-b-4 border-[#C5A45B]">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/brand/logo-vertical-dark.png"
+            alt="Operasional Kerma — Aplikasi Operasional Kerja Sama"
+            className="mx-auto h-44 w-auto object-contain"
+          />
+          <p className="mt-2 text-[11px] font-medium tracking-wide text-slate-300">
             Sistem Informasi Manajemen Kegiatan Kerja Sama
           </p>
         </div>

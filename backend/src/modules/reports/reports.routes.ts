@@ -1,4 +1,6 @@
 import { Router, Request, Response, NextFunction } from 'express';
+import fs from 'fs';
+import path from 'path';
 import { ActivityStatus, ReportStatus } from '@prisma/client';
 import ExcelJS from 'exceljs';
 import PDFDocument from 'pdfkit';
@@ -290,8 +292,13 @@ router.get('/:reportType/export/pdf', requirePermission('report:export'), async 
     doc.pipe(res);
 
     doc.rect(0, 0, doc.page.width, 65).fill('#14243A');
-    doc.fillColor('#C5A45B').fontSize(9).text('OPERASIONAL KERMA — SISTEM INFORMASI MANAJEMEN KEGIATAN KERJA SAMA', 40, 16);
-    doc.fillColor('#FFFFFF').fontSize(15).text(dataset.title.toUpperCase(), 40, 30);
+    const logoPath = path.resolve(__dirname, '../../../assets/icon-dark.png');
+    const textX = fs.existsSync(logoPath) ? 88 : 40;
+    if (fs.existsSync(logoPath)) {
+      doc.image(logoPath, 38, 12, { width: 40, height: 40 });
+    }
+    doc.fillColor('#C5A45B').fontSize(9).text('OPERASIONAL KERMA — SISTEM INFORMASI MANAJEMEN KEGIATAN KERJA SAMA', textX, 16);
+    doc.fillColor('#FFFFFF').fontSize(15).text(dataset.title.toUpperCase(), textX, 30);
     doc.fillColor('#0F172A').moveDown(2);
 
     doc.fontSize(9).text(`Total Data: ${dataset.rows.length} | Tanggal Cetak: ${new Date().toLocaleString('id-ID')}`);
