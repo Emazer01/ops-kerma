@@ -83,7 +83,7 @@ export default function ReportsPage() {
             </h1>
             <p className="text-xs text-slate-500">9 jenis laporan rekapitulasi terintegrasi dengan export Excel (.xlsx) dan PDF.</p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button
               variant="outline"
               size="sm"
@@ -129,7 +129,7 @@ export default function ReportsPage() {
         </div>
 
         {/* Filters */}
-        <Card className="p-4 grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
+        <Card className="p-4 grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-7 gap-2.5">
           <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} title="Dari Tanggal" className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs" />
           <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} title="Sampai Tanggal" className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs" />
           <input type="number" placeholder="Tahun" value={year} onChange={(e) => setYear(e.target.value)} className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs" />

@@ -73,7 +73,7 @@ export function Modal({
       ref={dialogRef}
       aria-labelledby={titleId}
       {...({ closedby: 'any' } as Record<string, string>)}
-      className={`m-auto w-full ${maxWidth} max-h-[90vh] overflow-hidden rounded-xl border border-slate-200 bg-white p-0 shadow-xl open:flex open:flex-col`}
+      className={`m-auto w-[calc(100%-1.5rem)] ${maxWidth} max-h-[90vh] overflow-hidden rounded-xl border border-slate-200 bg-white p-0 shadow-xl open:flex open:flex-col`}
     >
       <div className="flex items-start justify-between border-b border-slate-200 bg-[#14243A] px-5 py-4 text-white">
         <div>

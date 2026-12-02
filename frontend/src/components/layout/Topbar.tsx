@@ -143,7 +143,7 @@ export function Topbar({ onOpenMenu }: { onOpenMenu: () => void }) {
           </button>
 
           {notifOpen && (
-            <div className="absolute right-0 mt-2 w-80 sm:w-96 rounded-xl border border-slate-200 bg-white shadow-xl z-40">
+            <div className="fixed sm:absolute left-4 right-4 sm:left-auto sm:right-0 top-16 sm:top-auto sm:mt-2 w-auto sm:w-96 rounded-xl border border-slate-200 bg-white shadow-xl z-40">
               <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
                 <span className="text-xs font-bold text-[#14243A]">Notifikasi Operasional</span>
                 {unreadCount > 0 && (

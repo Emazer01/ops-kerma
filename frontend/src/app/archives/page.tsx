@@ -226,25 +226,27 @@ export default function ArchivesListPage() {
         </Card>
 
         <Card>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
-                <tr>
-                  <th className="px-4 py-3"><SortHeader label="Judul Laporan" field="title" activeField={sortBy} sortOrder={sortOrder} onSort={handleSort} /></th>
-                  <th className="px-4 py-3"><SortHeader label="Counterpart & Negara" field="counterpartName" activeField={sortBy} sortOrder={sortOrder} onSort={handleSort} /></th>
-                  <th className="px-4 py-3"><SortHeader label="Kategori" field="category" activeField={sortBy} sortOrder={sortOrder} onSort={handleSort} /></th>
-                  <th className="px-4 py-3"><SortHeader label="Tanggal Laporan" field="reportDate" activeField={sortBy} sortOrder={sortOrder} onSort={handleSort} /></th>
-                  <th className="px-4 py-3 font-semibold">Lampiran / Relasi</th>
-                  <th className="px-4 py-3 font-semibold text-right">Aksi</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {loading ? (
-                  <tr><td colSpan={6} className="px-4 py-6 text-center text-slate-400">Memuat arsip...</td></tr>
-                ) : items.length === 0 ? (
-                  <tr><td colSpan={6} className="p-6"><EmptyState icon={<ArchiveIcon className="h-8 w-8" />} title="Belum ada arsip laporan counterpart" /></td></tr>
-                ) : (
-                  items.map((arch) => (
+          {loading ? (
+            <div className="px-4 py-8 text-center text-xs text-slate-400">Memuat arsip...</div>
+          ) : items.length === 0 ? (
+            <div className="p-6">
+              <EmptyState icon={<ArchiveIcon className="h-8 w-8" />} title="Belum ada arsip laporan counterpart" />
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
+                  <tr>
+                    <th className="px-4 py-3"><SortHeader label="Judul Laporan" field="title" activeField={sortBy} sortOrder={sortOrder} onSort={handleSort} /></th>
+                    <th className="px-4 py-3"><SortHeader label="Counterpart & Negara" field="counterpartName" activeField={sortBy} sortOrder={sortOrder} onSort={handleSort} /></th>
+                    <th className="px-4 py-3"><SortHeader label="Kategori" field="category" activeField={sortBy} sortOrder={sortOrder} onSort={handleSort} /></th>
+                    <th className="px-4 py-3"><SortHeader label="Tanggal Laporan" field="reportDate" activeField={sortBy} sortOrder={sortOrder} onSort={handleSort} /></th>
+                    <th className="px-4 py-3 font-semibold">Lampiran / Relasi</th>
+                    <th className="px-4 py-3 font-semibold text-right">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {items.map((arch) => (
                     <tr key={arch.id} className="hover:bg-slate-50">
                       <td className="px-4 py-3">
                         <Link href={`/archives/${arch.id}`} className="font-semibold text-[#14243A] hover:underline">
@@ -263,7 +265,7 @@ export default function ArchivesListPage() {
                         <p className="text-[11px] text-slate-500">{arch.country.name}</p>
                       </td>
                       <td className="px-4 py-3">
-                        <Badge className="bg-blue-50 text-blue-800 border-blue-200">
+                        <Badge className="bg-blue-50 text-blue-800 border-blue-200 whitespace-nowrap">
                           {ARCHIVE_CATEGORY_LABELS[arch.category]}
                         </Badge>
                       </td>
@@ -282,11 +284,11 @@ export default function ArchivesListPage() {
                         )}
                       </td>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
           <Pagination page={meta.page} totalPages={meta.totalPages} total={meta.total} onPageChange={setPage} />
         </Card>
       </div>

@@ -98,10 +98,29 @@ dialog::backdrop {
   font-weight: 600;
   color: #334155;
 }
+select {
+  max-width: 100%;
+}
+
 .fc .fc-event {
   border-radius: 4px;
   padding: 2px 5px;
   font-size: 0.78rem;
   font-weight: 500;
   cursor: pointer;
+}
+
+@media (max-width: 640px) {
+  .fc .fc-header-toolbar {
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+  .fc .fc-toolbar-chunk {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+  }
+  .fc .fc-toolbar-title {
+    font-size: 1rem !important;
+  }
 }

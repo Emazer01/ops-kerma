@@ -205,12 +205,12 @@ export default function ArchiveDetailPage() {
               </CardHeader>
               <CardContent className="space-y-3 text-xs">
                 {hasPermission('archive:update') && (
-                  <div className="flex gap-2">
-                    <select value={selectedActivityId} onChange={(e) => setSelectedActivityId(e.target.value)} className="flex-1 rounded-lg border border-slate-300 px-2 py-1.5 text-xs">
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <select value={selectedActivityId} onChange={(e) => setSelectedActivityId(e.target.value)} className="min-w-0 w-full sm:flex-1 rounded-lg border border-slate-300 px-2 py-1.5 text-xs">
                       <option value="">-- Hubungkan ke Kegiatan --</option>
                       {activities.map((a) => <option key={a.id} value={a.id}>{a.title}</option>)}
                     </select>
-                    <Button size="sm" onClick={handleLinkActivity} disabled={!selectedActivityId}>Tautkan</Button>
+                    <Button size="sm" className="shrink-0 w-full sm:w-auto" onClick={handleLinkActivity} disabled={!selectedActivityId}>Tautkan</Button>
                   </div>
                 )}
                 <div className="space-y-2">

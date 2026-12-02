@@ -214,7 +214,7 @@ export default function UsersPage() {
           )}
         </div>
 
-        <div className="flex gap-2 border-b border-slate-200">
+        <div className="flex gap-2 border-b border-slate-200 overflow-x-auto whitespace-nowrap">
           <button
             onClick={() => setTab('users')}
             className={`px-4 py-2.5 text-xs font-semibold border-b-2 ${tab === 'users' ? 'border-[#1D3557] text-[#14243A]' : 'border-transparent text-slate-500'}`}
@@ -336,7 +336,7 @@ export default function UsersPage() {
           </div>
 
           {form.personnelId && (
-            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs grid grid-cols-2 gap-2">
+            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs grid grid-cols-1 sm:grid-cols-2 gap-2">
               <div><span className="text-slate-400">Nama:</span> <strong className="text-[#14243A]">{form.fullName}</strong></div>
               <div><span className="text-slate-400">NIP:</span> <strong>{form.nip || '-'}</strong></div>
               <div><span className="text-slate-400">Pangkat / Jabatan:</span> <strong>{[form.rank, form.position].filter(Boolean).join(' — ') || '-'}</strong></div>
@@ -344,7 +344,7 @@ export default function UsersPage() {
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">Email Login *</label>
               <input required type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />

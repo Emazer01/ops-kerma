@@ -147,27 +147,29 @@ export default function MasterPersonnelPage() {
         </Card>
 
         <Card>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
-                <tr>
-                  <th className="px-4 py-3 font-semibold">Nama Lengkap</th>
-                  <th className="px-4 py-3 font-semibold">NIP / NRP</th>
-                  <th className="px-4 py-3 font-semibold">Pangkat & Jabatan</th>
-                  <th className="px-4 py-3 font-semibold">Bidang</th>
-                  <th className="px-4 py-3 font-semibold">Satuan / Pus</th>
-                  <th className="px-4 py-3 font-semibold">Kontak</th>
-                  <th className="px-4 py-3 font-semibold">Status</th>
-                  {canWrite && <th className="px-4 py-3 font-semibold text-right">Aksi</th>}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {loading ? (
-                  <tr><td colSpan={8} className="px-4 py-6 text-center text-slate-400">Memuat data...</td></tr>
-                ) : items.length === 0 ? (
-                  <tr><td colSpan={8} className="p-6"><EmptyState icon={<Users className="h-8 w-8" />} title="Belum ada data personel" /></td></tr>
-                ) : (
-                  items.map((p) => (
+          {loading ? (
+            <div className="px-4 py-8 text-center text-xs text-slate-400">Memuat data...</div>
+          ) : items.length === 0 ? (
+            <div className="p-6">
+              <EmptyState icon={<Users className="h-8 w-8" />} title="Belum ada data personel" />
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
+                  <tr>
+                    <th className="px-4 py-3 font-semibold">Nama Lengkap</th>
+                    <th className="px-4 py-3 font-semibold">NIP / NRP</th>
+                    <th className="px-4 py-3 font-semibold">Pangkat & Jabatan</th>
+                    <th className="px-4 py-3 font-semibold">Bidang</th>
+                    <th className="px-4 py-3 font-semibold">Satuan / Pus</th>
+                    <th className="px-4 py-3 font-semibold">Kontak</th>
+                    <th className="px-4 py-3 font-semibold">Status</th>
+                    {canWrite && <th className="px-4 py-3 font-semibold text-right">Aksi</th>}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {items.map((p) => (
                     <tr key={p.id} className="hover:bg-slate-50">
                       <td className="px-4 py-3 font-semibold text-[#14243A]">{p.fullName}</td>
                       <td className="px-4 py-3 text-slate-600">{p.nip || '-'}</td>
@@ -193,11 +195,11 @@ export default function MasterPersonnelPage() {
                         </td>
                       )}
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </Card>
       </div>
 
@@ -207,7 +209,7 @@ export default function MasterPersonnelPage() {
             <label className="block text-xs font-semibold text-slate-700 mb-1">Nama Lengkap *</label>
             <input required value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">NIP / Identitas Internal *</label>
               <input required value={form.nip} onChange={(e) => setForm({ ...form, nip: e.target.value })} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
@@ -221,7 +223,7 @@ export default function MasterPersonnelPage() {
             <label className="block text-xs font-semibold text-slate-700 mb-1">Jabatan *</label>
             <input required value={form.position} onChange={(e) => setForm({ ...form, position: e.target.value })} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">Bidang *</label>
               <input required value={form.bidang} onChange={(e) => setForm({ ...form, bidang: e.target.value })} placeholder="Contoh: Bidang Kerja Sama Luar Negeri" className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
@@ -231,7 +233,7 @@ export default function MasterPersonnelPage() {
               <input required value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} placeholder="Contoh: Puskerma / Satintel" className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">Email *</label>
               <input required type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />

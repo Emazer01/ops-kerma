@@ -160,26 +160,28 @@ export default function MasterCounterpartsPage() {
         </Card>
 
         <Card>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
-                <tr>
-                  <th className="px-4 py-3 font-semibold">Nama Counterpart</th>
-                  <th className="px-4 py-3 font-semibold">Negara</th>
-                  <th className="px-4 py-3 font-semibold">Instansi / Organisasi</th>
-                  <th className="px-4 py-3 font-semibold">Jenis</th>
-                  <th className="px-4 py-3 font-semibold">Contact Person</th>
-                  <th className="px-4 py-3 font-semibold">Status</th>
-                  {canWrite && <th className="px-4 py-3 font-semibold text-right">Aksi</th>}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {loading ? (
-                  <tr><td colSpan={7} className="px-4 py-6 text-center text-slate-400">Memuat data...</td></tr>
-                ) : items.length === 0 ? (
-                  <tr><td colSpan={7} className="p-6"><EmptyState icon={<Building2 className="h-8 w-8" />} title="Belum ada counterpart" /></td></tr>
-                ) : (
-                  items.map((cp) => (
+          {loading ? (
+            <div className="px-4 py-8 text-center text-xs text-slate-400">Memuat data...</div>
+          ) : items.length === 0 ? (
+            <div className="p-6">
+              <EmptyState icon={<Building2 className="h-8 w-8" />} title="Belum ada counterpart" />
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
+                  <tr>
+                    <th className="px-4 py-3 font-semibold">Nama Counterpart</th>
+                    <th className="px-4 py-3 font-semibold">Negara</th>
+                    <th className="px-4 py-3 font-semibold">Instansi / Organisasi</th>
+                    <th className="px-4 py-3 font-semibold">Jenis</th>
+                    <th className="px-4 py-3 font-semibold">Contact Person</th>
+                    <th className="px-4 py-3 font-semibold">Status</th>
+                    {canWrite && <th className="px-4 py-3 font-semibold text-right">Aksi</th>}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {items.map((cp) => (
                     <tr key={cp.id} className="hover:bg-slate-50">
                       <td className="px-4 py-3 font-semibold text-[#14243A]">{cp.name}</td>
                       <td className="px-4 py-3 text-slate-700">{cp.country.name}</td>
@@ -201,11 +203,11 @@ export default function MasterCounterpartsPage() {
                         </td>
                       )}
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </Card>
       </div>
 
@@ -215,7 +217,7 @@ export default function MasterCounterpartsPage() {
             <label className="block text-xs font-semibold text-slate-700 mb-1">Nama Counterpart *</label>
             <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">Negara *</label>
               <select required value={form.countryId} onChange={(e) => setForm({ ...form, countryId: e.target.value })} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
@@ -228,7 +230,7 @@ export default function MasterCounterpartsPage() {
               <input required value={form.counterpartType} onChange={(e) => setForm({ ...form, counterpartType: e.target.value })} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">Instansi *</label>
               <input required value={form.institution} onChange={(e) => setForm({ ...form, institution: e.target.value })} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
@@ -238,7 +240,7 @@ export default function MasterCounterpartsPage() {
               <input required value={form.organization} onChange={(e) => setForm({ ...form, organization: e.target.value })} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
             </div>
           </div>
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">Contact Person *</label>
               <input required value={form.contactPerson} onChange={(e) => setForm({ ...form, contactPerson: e.target.value })} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />

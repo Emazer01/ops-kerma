@@ -97,10 +97,10 @@ export default function MasterLocationsPage() {
           )}
         </div>
 
-        <div className="flex gap-2 border-b border-slate-200">
+        <div className="flex flex-wrap gap-1.5 sm:gap-2 border-b border-slate-200">
           <button
             onClick={() => setTab('locations')}
-            className={`flex items-center gap-1.5 px-4 py-2.5 text-xs font-semibold border-b-2 ${
+            className={`flex items-center gap-1.5 px-3 sm:px-4 py-2 text-xs font-semibold border-b-2 whitespace-nowrap ${
               tab === 'locations' ? 'border-[#1D3557] text-[#14243A]' : 'border-transparent text-slate-500'
             }`}
           >
@@ -108,7 +108,7 @@ export default function MasterLocationsPage() {
           </button>
           <button
             onClick={() => setTab('venues')}
-            className={`flex items-center gap-1.5 px-4 py-2.5 text-xs font-semibold border-b-2 ${
+            className={`flex items-center gap-1.5 px-3 sm:px-4 py-2 text-xs font-semibold border-b-2 whitespace-nowrap ${
               tab === 'venues' ? 'border-[#1D3557] text-[#14243A]' : 'border-transparent text-slate-500'
             }`}
           >
@@ -116,7 +116,7 @@ export default function MasterLocationsPage() {
           </button>
           <button
             onClick={() => setTab('countries')}
-            className={`flex items-center gap-1.5 px-4 py-2.5 text-xs font-semibold border-b-2 ${
+            className={`flex items-center gap-1.5 px-3 sm:px-4 py-2 text-xs font-semibold border-b-2 whitespace-nowrap ${
               tab === 'countries' ? 'border-[#1D3557] text-[#14243A]' : 'border-transparent text-slate-500'
             }`}
           >
@@ -268,7 +268,7 @@ export default function MasterLocationsPage() {
 
           {tab === 'countries' && (
             <>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Kode ISO2 (2 huruf) *</label>
                   <input required maxLength={2} value={countryForm.iso2} onChange={(e) => setCountryForm({ ...countryForm, iso2: e.target.value.toUpperCase() })} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
