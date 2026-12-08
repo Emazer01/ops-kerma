@@ -18,7 +18,7 @@ export const ACTIVITY_STATUS_META: Record<
   PREPARATION: { label: 'Preparation', badgeClass: 'bg-amber-50 text-amber-700 border-amber-200' },
   READY: { label: 'Ready', badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
   ON_GOING: { label: 'On Going', badgeClass: 'bg-amber-100 text-amber-800 border-amber-300' },
-  COMPLETED: { label: 'Completed', badgeClass: 'bg-green-100 text-green-800 border-green-300' },
+  COMPLETED: { label: 'Terlaksana', badgeClass: 'bg-green-100 text-green-800 border-green-300' },
   POSTPONED: { label: 'Postponed', badgeClass: 'bg-orange-100 text-orange-800 border-orange-300' },
   CANCELLED: { label: 'Cancelled', badgeClass: 'bg-red-100 text-red-800 border-red-300' },
 };

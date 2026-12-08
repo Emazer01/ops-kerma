@@ -26,8 +26,11 @@ import {
   ConflictDetail,
   Counterpart,
   Country,
+  FileRecord,
   Personnel,
 } from '@/lib/types';
+import { createEmptyPrepTodo, parsePrepTodos, PrepTodoItem, serializePrepTodos } from '@/lib/prepTodos';
+import { PrepTodoListEditor } from './PrepTodoListEditor';
 import { formatDateId, toInputDate } from '@/lib/utils';
 
 const reqStr = (label: string) =>
@@ -59,7 +62,6 @@ const schema = z
     timezone: reqStr('Timezone'),
     notes: reqStr('Catatan kegiatan'),
     additionalInfo: reqStr('Informasi tambahan'),
-    preparationInstructions: reqStr('Instruksi persiapan'),
     status: z.enum(['DRAFT', 'PLANNED', 'PREPARATION', 'READY', 'ON_GOING', 'COMPLETED', 'POSTPONED', 'CANCELLED']),
   })
   .superRefine((val, ctx) => {
@@ -122,6 +124,12 @@ export function ActivityForm({
   const [pendingPayload, setPendingPayload] = useState<Record<string, unknown> | null>(null);
   const [saving, setSaving] = useState(false);
 
+  const [prepTodos, setPrepTodos] = useState<PrepTodoItem[]>(() => {
+    const parsed = parsePrepTodos(initialData?.preparationInstructions);
+    return parsed.length > 0 ? parsed : [createEmptyPrepTodo()];
+  });
+  const [pendingFilesMap, setPendingFilesMap] = useState<Record<string, File[]>>({});
+
   const {
     register,
     handleSubmit,
@@ -155,7 +163,6 @@ export function ActivityForm({
       timezone: initialData?.timezone || 'Asia/Jakarta',
       notes: initialData?.notes || '',
       additionalInfo: initialData?.additionalInfo || '',
-      preparationInstructions: initialData?.preparationInstructions || '',
       status: initialData?.status || 'PLANNED',
     },
   });
@@ -258,12 +265,62 @@ export function ActivityForm({
         ? await apiFetch<{ data: Activity }>(`/activities/${initialData.id}`, { method: 'PUT', body })
         : await apiFetch<{ data: Activity }>('/activities', { method: 'POST', body });
 
+      const activityId = res.data.id;
+      const hasPendingDocs = prepTodos.some(
+        (item) => item.task.trim().length > 0 && (pendingFilesMap[item.id] || []).length > 0
+      );
+
+      if (hasPendingDocs) {
+        try {
+          const updatedTodos: PrepTodoItem[] = [];
+          for (const item of prepTodos) {
+            if (!item.task.trim()) continue;
+            const pendingFiles = pendingFilesMap[item.id] || [];
+            if (pendingFiles.length > 0) {
+              const fd = new FormData();
+              fd.append('title', item.task.trim());
+              pendingFiles.forEach((f) => fd.append('files', f));
+              const uploadRes = await apiFetch<{ data: FileRecord[] }>(`/activities/${activityId}/documents`, {
+                method: 'POST',
+                body: fd,
+              });
+              const uploadedIds = (uploadRes.data || []).map((d) => d.id);
+              updatedTodos.push({
+                ...item,
+                documentIds: [...item.documentIds, ...uploadedIds],
+                completed: true,
+              });
+            } else {
+              updatedTodos.push(item);
+            }
+          }
+
+          await apiFetch(`/activities/${activityId}/notes`, {
+            method: 'PATCH',
+            body: JSON.stringify({
+              preparationInstructions: serializePrepTodos(updatedTodos),
+            }),
+          });
+        } catch (uploadErr: unknown) {
+          showToast({
+            type: 'error',
+            title: 'Kegiatan Tersimpan, Sebagian Dokumen Gagal',
+            message:
+              uploadErr instanceof Error
+                ? uploadErr.message
+                : 'Kegiatan berhasil disimpan, namun unggah dokumen persiapan gagal. Silakan unggah ulang di halaman detail.',
+          });
+          router.push(`/activities/${activityId}`);
+          return;
+        }
+      }
+
       showToast({
         type: 'success',
         title: initialData ? 'Kegiatan Diperbarui' : 'Kegiatan Dibuat',
         message: 'Data rencana kegiatan berhasil disimpan.',
       });
-      router.push(`/activities/${res.data.id}`);
+      router.push(`/activities/${activityId}`);
     } catch (err: unknown) {
       if (err instanceof ApiError && err.status === 409 && err.code === 'SCHEDULE_CONFLICT') {
         const d = err.data as { conflicts?: ConflictDetail[] };
@@ -295,8 +352,14 @@ export function ActivityForm({
       showToast({ type: 'error', title: 'Validasi Form', message: 'Tambahkan minimal 1 personel yang terlibat.' });
       return;
     }
+    const nonEmptyTodos = prepTodos.filter((item) => item.task.trim().length > 0);
+    if (nonEmptyTodos.length === 0) {
+      showToast({ type: 'error', title: 'Validasi Form', message: 'Tambahkan minimal 1 item instruksi persiapan.' });
+      return;
+    }
     const payload = {
       ...values,
+      preparationInstructions: serializePrepTodos(nonEmptyTodos),
       locationCountryId: values.locationCountryId || null,
       locationId: values.locationId || null,
       venueId: values.venueId || null,
@@ -616,7 +679,7 @@ export function ActivityForm({
         <CardHeader>
           <h2 className="text-sm font-bold text-[#14243A]">5. Catatan & Instruksi Persiapan</h2>
         </CardHeader>
-        <CardContent className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">Catatan Kegiatan *</label>
             <textarea rows={3} {...register('notes')} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs" />
@@ -627,10 +690,22 @@ export function ActivityForm({
             <textarea rows={3} {...register('additionalInfo')} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs" />
             {errors.additionalInfo && <p className="mt-1 text-xs text-red-600">{errors.additionalInfo.message}</p>}
           </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Instruksi Persiapan *</label>
-            <textarea rows={3} {...register('preparationInstructions')} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs" />
-            {errors.preparationInstructions && <p className="mt-1 text-xs text-red-600">{errors.preparationInstructions.message}</p>}
+          <div className="md:col-span-2 border-t border-slate-100 pt-4">
+            <label className="block text-xs font-semibold text-slate-700 mb-2">
+              Instruksi Persiapan (To-Do List) *
+            </label>
+            <PrepTodoListEditor
+              items={prepTodos}
+              onChange={setPrepTodos}
+              existingDocuments={initialData?.documents}
+              pendingFilesMap={pendingFilesMap}
+              onPendingFilesChange={(todoId, files) =>
+                setPendingFilesMap((prev) => ({ ...prev, [todoId]: files }))
+              }
+              canEdit={true}
+              canUpload={true}
+              canDeleteDoc={false}
+            />
           </div>
         </CardContent>
       </Card>

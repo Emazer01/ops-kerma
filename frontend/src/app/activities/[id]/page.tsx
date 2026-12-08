@@ -21,8 +21,10 @@ import {
   AlertTriangle,
   Save,
   FileWarning,
+  Lock,
 } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
+import { PrepTodoListEditor } from '@/components/activities/PrepTodoListEditor';
 import { Button } from '@/components/ui/Button';
 import { Badge, Card, CardContent, CardHeader, Skeleton } from '@/components/ui/Primitives';
 import { FileUploadZone } from '@/components/ui/FileUploadZone';
@@ -30,6 +32,7 @@ import { FilePreviewModal } from '@/components/ui/FilePreviewModal';
 import { useToast } from '@/components/ui/ToastProvider';
 import { useAuth } from '@/context/AuthContext';
 import { apiFetch, downloadAuthorizedFile } from '@/lib/api';
+import { createEmptyPrepTodo, parsePrepTodos, PrepTodoItem, serializePrepTodos } from '@/lib/prepTodos';
 import {
   ACTIVITY_STATUS_META,
   EXECUTION_FORMAT_LABELS,
@@ -48,15 +51,14 @@ export default function ActivityDetailPage() {
 
   const [activity, setActivity] = useState<Activity | null>(null);
   const [loading, setLoading] = useState(true);
-  const [prepFiles, setPrepFiles] = useState<File[]>([]);
-  const [uploading, setUploading] = useState(false);
   const [reportFiles, setReportFiles] = useState<File[]>([]);
   const [uploadingReport, setUploadingReport] = useState(false);
   const [notesForm, setNotesForm] = useState({
     notes: '',
-    preparationInstructions: '',
     additionalInfo: '',
   });
+  const [prepTodos, setPrepTodos] = useState<PrepTodoItem[]>([]);
+  const [uploadingItemId, setUploadingItemId] = useState<string | null>(null);
   const [savingNotes, setSavingNotes] = useState(false);
   const [previewDoc, setPreviewDoc] = useState<FileRecord | null>(null);
 
@@ -67,9 +69,10 @@ export default function ActivityDetailPage() {
       setActivity(res.data);
       setNotesForm({
         notes: res.data.notes || '',
-        preparationInstructions: res.data.preparationInstructions || '',
         additionalInfo: res.data.additionalInfo || '',
       });
+      const parsedTodos = parsePrepTodos(res.data.preparationInstructions);
+      setPrepTodos(parsedTodos.length > 0 ? parsedTodos : [createEmptyPrepTodo()]);
     } finally {
       setLoading(false);
     }
@@ -92,20 +95,71 @@ export default function ActivityDetailPage() {
     }
   };
 
-  const handleUploadDocs = async () => {
-    if (prepFiles.length === 0) return;
-    setUploading(true);
+  const handleUploadTodoFiles = async (todoId: string, files: File[]) => {
+    const targetItem = prepTodos.find((t) => t.id === todoId);
+    if (!targetItem || files.length === 0) return;
+    setUploadingItemId(todoId);
     try {
       const fd = new FormData();
-      prepFiles.forEach((f) => fd.append('files', f));
-      await apiFetch(`/activities/${id}/documents`, { method: 'POST', body: fd });
-      showToast({ type: 'success', title: 'Berhasil Diunggah', message: `${prepFiles.length} dokumen persiapan tersimpan.` });
-      setPrepFiles([]);
-      loadData();
+      if (targetItem.task.trim()) fd.append('title', targetItem.task.trim());
+      files.forEach((f) => fd.append('files', f));
+      const res = await apiFetch<{ data: FileRecord[] }>(`/activities/${id}/documents`, {
+        method: 'POST',
+        body: fd,
+      });
+      const uploadedIds = (res.data || []).map((d) => d.id);
+      const nextTodos = prepTodos.map((item) =>
+        item.id === todoId
+          ? { ...item, documentIds: [...item.documentIds, ...uploadedIds], completed: true }
+          : item
+      );
+      setPrepTodos(nextTodos);
+      await apiFetch(`/activities/${id}/notes`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          preparationInstructions: serializePrepTodos(nextTodos),
+        }),
+      });
+      showToast({
+        type: 'success',
+        title: 'Berhasil Diunggah',
+        message: `${files.length} dokumen persiapan tersimpan.`,
+      });
+      await loadData();
     } catch (err: unknown) {
-      showToast({ type: 'error', title: 'Gagal Upload', message: err instanceof Error ? err.message : 'Upload gagal.' });
+      showToast({
+        type: 'error',
+        title: 'Gagal Upload',
+        message: err instanceof Error ? err.message : 'Upload gagal.',
+      });
     } finally {
-      setUploading(false);
+      setUploadingItemId(null);
+    }
+  };
+
+  const handleDeleteTodoDoc = async (todoId: string, docId: string) => {
+    try {
+      await apiFetch(`/activities/${id}/documents/${docId}`, { method: 'DELETE' });
+      const nextTodos = prepTodos.map((item) =>
+        item.id === todoId
+          ? { ...item, documentIds: item.documentIds.filter((d) => d !== docId) }
+          : item
+      );
+      setPrepTodos(nextTodos);
+      await apiFetch(`/activities/${id}/notes`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          preparationInstructions: serializePrepTodos(nextTodos),
+        }),
+      });
+      showToast({ type: 'success', title: 'Dihapus', message: 'Dokumen persiapan dihapus.' });
+      await loadData();
+    } catch (err: unknown) {
+      showToast({
+        type: 'error',
+        title: 'Gagal',
+        message: err instanceof Error ? err.message : 'Gagal menghapus dokumen.',
+      });
     }
   };
 
@@ -117,15 +171,16 @@ export default function ActivityDetailPage() {
 
   const handleSaveNotesInline = async (e: React.FormEvent) => {
     e.preventDefault();
+    const nonEmptyTodos = prepTodos.filter((item) => item.task.trim().length > 0);
     if (
       !notesForm.notes.trim() ||
-      !notesForm.preparationInstructions.trim() ||
-      !notesForm.additionalInfo.trim()
+      !notesForm.additionalInfo.trim() ||
+      nonEmptyTodos.length === 0
     ) {
       showToast({
         type: 'error',
         title: 'Validasi Form',
-        message: 'Catatan kegiatan, instruksi persiapan, dan informasi tambahan tidak boleh kosong.',
+        message: 'Catatan kegiatan, informasi tambahan, dan minimal 1 item instruksi persiapan tidak boleh kosong.',
       });
       return;
     }
@@ -133,12 +188,43 @@ export default function ActivityDetailPage() {
     try {
       await apiFetch(`/activities/${id}/notes`, {
         method: 'PATCH',
-        body: JSON.stringify(notesForm),
+        body: JSON.stringify({
+          notes: notesForm.notes,
+          additionalInfo: notesForm.additionalInfo,
+          preparationInstructions: serializePrepTodos(nonEmptyTodos),
+        }),
       });
       showToast({ type: 'success', title: 'Tersimpan', message: 'Catatan & instruksi persiapan berhasil diperbarui.' });
       loadData();
     } catch (err: unknown) {
       showToast({ type: 'error', title: 'Gagal', message: err instanceof Error ? err.message : 'Gagal menyimpan catatan.' });
+    } finally {
+      setSavingNotes(false);
+    }
+  };
+
+  const handleSaveTodosOnly = async () => {
+    const nonEmptyTodos = prepTodos.filter((item) => item.task.trim().length > 0);
+    if (nonEmptyTodos.length === 0) {
+      showToast({
+        type: 'error',
+        title: 'Validasi Form',
+        message: 'Tambahkan minimal 1 item instruksi persiapan.',
+      });
+      return;
+    }
+    setSavingNotes(true);
+    try {
+      await apiFetch(`/activities/${id}/notes`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          preparationInstructions: serializePrepTodos(nonEmptyTodos),
+        }),
+      });
+      showToast({ type: 'success', title: 'Tersimpan', message: 'Daftar instruksi persiapan berhasil disimpan.' });
+      loadData();
+    } catch (err: unknown) {
+      showToast({ type: 'error', title: 'Gagal', message: err instanceof Error ? err.message : 'Gagal menyimpan to-do list.' });
     } finally {
       setSavingNotes(false);
     }
@@ -181,6 +267,11 @@ export default function ActivityDetailPage() {
     );
   }
 
+  const isPreReady = ['DRAFT', 'PLANNED', 'PREPARATION'].includes(activity.status);
+  const isCompleted = activity.status === 'COMPLETED';
+  const linkedDocIds = new Set(prepTodos.flatMap((t) => t.documentIds));
+  const unlinkedDocs = (activity.documents || []).filter((doc) => !linkedDocIds.has(doc.id));
+
   return (
     <AppShell>
       <div className="space-y-6">
@@ -222,7 +313,7 @@ export default function ActivityDetailPage() {
                 </Link>
               </>
             )}
-            {(activity.status === 'ON_GOING' || activity.status === 'COMPLETED') && (
+            {isCompleted && (
               <Link href={`/history/${id}`}>
                 <Button variant="gold" size="sm">
                   <CheckCircle2 className="h-3.5 w-3.5" /> Kelola Hasil & Laporan
@@ -236,9 +327,9 @@ export default function ActivityDetailPage() {
           {/* Left 2 Columns */}
           <div className="lg:col-span-2 space-y-6">
             {/* Highlight 1: Catatan & Instruksi Persiapan (jika status belum READY) */}
-            {['DRAFT', 'PLANNED', 'PREPARATION'].includes(activity.status) && (
+            {isPreReady && (
               <Card className="border-2 border-amber-400 bg-amber-50/40 shadow-sm">
-                <CardHeader className="bg-amber-100/70 border-b border-amber-200 flex flex-row items-center justify-between py-3">
+                <CardHeader className="bg-amber-100/70 border-b border-amber-200 flex flex-wrap items-center justify-between gap-2 py-3">
                   <h2 className="flex items-center gap-2 text-sm font-bold text-amber-950">
                     <AlertTriangle className="h-4 w-4 text-[#D97706]" />
                     Catatan & Instruksi Persiapan (Status Belum Ready)
@@ -248,8 +339,8 @@ export default function ActivityDetailPage() {
                   </Badge>
                 </CardHeader>
                 <CardContent>
-                  <form onSubmit={handleSaveNotesInline} className="space-y-3 text-xs">
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <form onSubmit={handleSaveNotesInline} className="space-y-4 text-xs">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                       <div>
                         <label className="block font-semibold text-slate-800 mb-1">Catatan Kegiatan *</label>
                         <textarea
@@ -258,17 +349,6 @@ export default function ActivityDetailPage() {
                           value={notesForm.notes}
                           onChange={(e) => setNotesForm({ ...notesForm, notes: e.target.value })}
                           placeholder="Isi catatan kegiatan..."
-                          className="w-full rounded-lg border border-amber-300 bg-white px-3 py-2 text-xs"
-                        />
-                      </div>
-                      <div>
-                        <label className="block font-semibold text-slate-800 mb-1">Instruksi Persiapan *</label>
-                        <textarea
-                          rows={3}
-                          disabled={!hasPermission('activity:update')}
-                          value={notesForm.preparationInstructions}
-                          onChange={(e) => setNotesForm({ ...notesForm, preparationInstructions: e.target.value })}
-                          placeholder="Isi instruksi persiapan..."
                           className="w-full rounded-lg border border-amber-300 bg-white px-3 py-2 text-xs"
                         />
                       </div>
@@ -284,6 +364,23 @@ export default function ActivityDetailPage() {
                         />
                       </div>
                     </div>
+                    <div className="border-t border-amber-200 pt-3">
+                      <label className="block font-semibold text-slate-800 mb-2">
+                        Instruksi Persiapan (To-Do List) *
+                      </label>
+                      <PrepTodoListEditor
+                        items={prepTodos}
+                        onChange={setPrepTodos}
+                        existingDocuments={activity.documents}
+                        onUploadItemFiles={handleUploadTodoFiles}
+                        onDeleteDocument={handleDeleteTodoDoc}
+                        onPreviewDocument={setPreviewDoc}
+                        canEdit={hasPermission('activity:update')}
+                        canUpload={hasPermission('document:upload')}
+                        canDeleteDoc={hasPermission('document:delete')}
+                        uploadingItemId={uploadingItemId}
+                      />
+                    </div>
                     {hasPermission('activity:update') && (
                       <div className="flex justify-end">
                         <Button type="submit" size="sm" variant="gold" disabled={savingNotes}>
@@ -297,21 +394,52 @@ export default function ActivityDetailPage() {
               </Card>
             )}
 
-            {/* Highlight 2: Completed tapi belum ada dokumen laporan pelaksanaan */}
-            {activity.status === 'COMPLETED' && (!activity.report?.documents || activity.report.documents.length === 0) && (
+            {/* Status Gating Notice: Dokumentasi & Laporan terkunci hingga status Terlaksana */}
+            {!isCompleted && (
+              <Card className="border border-slate-300 bg-slate-50/80 shadow-xs">
+                <CardHeader className="bg-slate-100/80 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 py-3">
+                  <h2 className="flex items-center gap-2 text-sm font-bold text-[#14243A]">
+                    <Lock className="h-4 w-4 text-slate-600" />
+                    Dokumentasi & Laporan Pelaksanaan Kegiatan (Terkunci)
+                  </h2>
+                  <Badge className={ACTIVITY_STATUS_META[activity.status].badgeClass}>
+                    {ACTIVITY_STATUS_META[activity.status].label}
+                  </Badge>
+                </CardHeader>
+                <CardContent className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-3 text-xs">
+                  <p className="text-slate-700">
+                    Untuk mengisi dokumentasi foto dan mengunggah laporan pelaksanaan kegiatan, ubah status kegiatan menjadi <strong>Terlaksana</strong> terlebih dahulu.
+                  </p>
+                  {hasPermission('activity:update') && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="gold"
+                      className="shrink-0"
+                      onClick={() => handleStatusChange('COMPLETED')}
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" /> Ubah Status ke Terlaksana
+                    </Button>
+                  )}
+                </CardContent>
+              </Card>
+            )}
+
+            {/* Highlight 2: Terlaksana tapi belum ada dokumen laporan pelaksanaan */}
+            {isCompleted && (!activity.report?.documents || activity.report.documents.length === 0) && (
               <Card className="border-2 border-red-400 bg-red-50/40 shadow-sm">
-                <CardHeader className="bg-red-100/70 border-b border-red-200 flex flex-row items-center justify-between py-3">
+                <CardHeader className="bg-red-100/70 border-b border-red-200 flex flex-wrap items-center justify-between gap-2 py-3">
                   <h2 className="flex items-center gap-2 text-sm font-bold text-red-950">
                     <FileWarning className="h-4 w-4 text-[#DC2626]" />
                     Perlu Dokumen Laporan Pelaksanaan Kegiatan
                   </h2>
                   <Link href={`/history/${id}`}>
-                    <Button size="sm" variant="outline">Buka Modul Laporan</Button>
+                    <Button size="sm" variant="outline">Buka Modul Laporan & Dokumentasi</Button>
                   </Link>
                 </CardHeader>
                 <CardContent className="space-y-3 text-xs">
                   <p className="text-red-900 font-medium">
-                    Kegiatan ini sudah berstatus <strong>Completed</strong>, namun belum memiliki dokumen laporan pelaksanaan kegiatan. Unggah dokumen laporan langsung di bawah ini:
+                    Kegiatan ini sudah berstatus <strong>Terlaksana</strong>, namun belum memiliki dokumen laporan pelaksanaan kegiatan. Unggah dokumen laporan langsung di bawah ini:
                   </p>
                   {hasPermission('document:upload') && (
                     <div className="space-y-3">
@@ -330,6 +458,24 @@ export default function ActivityDetailPage() {
                       </div>
                     </div>
                   )}
+                </CardContent>
+              </Card>
+            )}
+
+            {isCompleted && activity.report?.documents && activity.report.documents.length > 0 && (
+              <Card className="border border-emerald-200 bg-emerald-50/40 shadow-xs">
+                <CardContent className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-3 text-xs">
+                  <div>
+                    <p className="font-bold text-emerald-950">
+                      Dokumentasi & Laporan Pelaksanaan Terbuka (Status: Terlaksana)
+                    </p>
+                    <p className="text-emerald-800 mt-0.5">
+                      {activity.report.documents.length} dokumen laporan • {activity.documentation?.length || 0} foto dokumentasi tersimpan.
+                    </p>
+                  </div>
+                  <Link href={`/history/${id}`} className="shrink-0">
+                    <Button size="sm" variant="outline">Buka Modul Laporan & Dokumentasi</Button>
+                  </Link>
                 </CardContent>
               </Card>
             )}
@@ -388,19 +534,15 @@ export default function ActivityDetailPage() {
                   </div>
                 </div>
 
-                {(activity.notes || activity.preparationInstructions || activity.additionalInfo) && (
-                  <div className="border-t border-slate-100 pt-3 grid grid-cols-1 md:grid-cols-3 gap-3">
+                {(activity.notes || activity.additionalInfo) && (
+                  <div className="border-t border-slate-100 pt-3 grid grid-cols-1 md:grid-cols-2 gap-3">
                     <div>
-                      <p className="font-semibold text-slate-700">Catatan</p>
-                      <p className="text-slate-600 mt-0.5">{activity.notes || '-'}</p>
-                    </div>
-                    <div>
-                      <p className="font-semibold text-slate-700">Instruksi Persiapan</p>
-                      <p className="text-slate-600 mt-0.5">{activity.preparationInstructions || '-'}</p>
+                      <p className="font-semibold text-slate-700">Catatan Kegiatan</p>
+                      <p className="text-slate-600 mt-0.5 whitespace-pre-line">{activity.notes || '-'}</p>
                     </div>
                     <div>
                       <p className="font-semibold text-slate-700">Informasi Tambahan</p>
-                      <p className="text-slate-600 mt-0.5">{activity.additionalInfo || '-'}</p>
+                      <p className="text-slate-600 mt-0.5 whitespace-pre-line">{activity.additionalInfo || '-'}</p>
                     </div>
                   </div>
                 )}
@@ -465,36 +607,48 @@ export default function ActivityDetailPage() {
               </Card>
             </div>
 
-            {/* Dokumen Persiapan */}
-            <Card>
-              <CardHeader>
-                <h2 className="flex items-center gap-2 text-sm font-bold text-[#14243A]">
-                  <FileText className="h-4 w-4 text-[#1D3557]" /> Dokumen Persiapan Kegiatan
-                </h2>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                {hasPermission('document:upload') && (
-                  <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-4 space-y-3">
-                    <FileUploadZone files={prepFiles} onFilesChange={setPrepFiles} />
-                    <div className="flex justify-end">
-                      <Button
-                        type="button"
-                        size="sm"
-                        disabled={prepFiles.length === 0 || uploading}
-                        onClick={handleUploadDocs}
-                      >
-                        <Upload className="h-3.5 w-3.5" />
-                        {uploading ? 'Mengunggah...' : `Unggah Dokumen (${prepFiles.length})`}
-                      </Button>
-                    </div>
-                  </div>
-                )}
+            {/* Instruksi Persiapan & Dokumen (To-Do List) untuk status selain DRAFT/PLANNED/PREPARATION */}
+            {!isPreReady && (
+              <Card>
+                <CardHeader className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="flex items-center gap-2 text-sm font-bold text-[#14243A]">
+                    <FileText className="h-4 w-4 text-[#1D3557]" /> Instruksi Persiapan & Dokumen (To-Do List)
+                  </h2>
+                  {hasPermission('activity:update') && (
+                    <Button type="button" size="sm" variant="outline" disabled={savingNotes} onClick={handleSaveTodosOnly}>
+                      <Save className="h-3.5 w-3.5" />
+                      {savingNotes ? 'Menyimpan...' : 'Simpan Perubahan'}
+                    </Button>
+                  )}
+                </CardHeader>
+                <CardContent>
+                  <PrepTodoListEditor
+                    items={prepTodos}
+                    onChange={setPrepTodos}
+                    existingDocuments={activity.documents}
+                    onUploadItemFiles={handleUploadTodoFiles}
+                    onDeleteDocument={handleDeleteTodoDoc}
+                    onPreviewDocument={setPreviewDoc}
+                    canEdit={hasPermission('activity:update')}
+                    canUpload={hasPermission('document:upload')}
+                    canDeleteDoc={hasPermission('document:delete')}
+                    uploadingItemId={uploadingItemId}
+                  />
+                </CardContent>
+              </Card>
+            )}
 
-                <div className="divide-y divide-slate-200 rounded-lg border border-slate-200">
-                  {!activity.documents || activity.documents.length === 0 ? (
-                    <p className="p-4 text-center text-xs text-slate-500">Belum ada dokumen persiapan yang diunggah.</p>
-                  ) : (
-                    activity.documents.map((doc) => (
+            {/* Dokumen Persiapan Lainnya (untuk berkas lama yang tidak terkait ke item to-do tertentu) */}
+            {unlinkedDocs.length > 0 && (
+              <Card>
+                <CardHeader>
+                  <h2 className="flex items-center gap-2 text-sm font-bold text-[#14243A]">
+                    <FileText className="h-4 w-4 text-[#1D3557]" /> Dokumen Persiapan Lainnya
+                  </h2>
+                </CardHeader>
+                <CardContent>
+                  <div className="divide-y divide-slate-200 rounded-lg border border-slate-200">
+                    {unlinkedDocs.map((doc) => (
                       <div key={doc.id} className="flex items-center justify-between px-4 py-3 text-xs">
                         <div className="min-w-0">
                           <p className="font-semibold text-[#14243A] truncate">{doc.originalName}</p>
@@ -521,11 +675,11 @@ export default function ActivityDetailPage() {
                           )}
                         </div>
                       </div>
-                    ))
-                  )}
-                </div>
-              </CardContent>
-            </Card>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+            )}
           </div>
 
           {/* Right Column: Linked Archives & Timeline */}

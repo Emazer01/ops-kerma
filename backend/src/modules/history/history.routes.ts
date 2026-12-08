@@ -125,6 +125,13 @@ router.put(
       const activityId = String(req.params.activityId);
       const activity = await prisma.activity.findFirst({ where: { id: activityId, deletedAt: null } });
       if (!activity) throw new AppError(404, 'Kegiatan tidak ditemukan.', 'NOT_FOUND');
+      if (activity.status !== ActivityStatus.COMPLETED) {
+        throw new AppError(
+          400,
+          'Status kegiatan harus diubah menjadi Terlaksana terlebih dahulu sebelum mengisi laporan atau mengunggah dokumentasi.',
+          'ACTIVITY_NOT_COMPLETED'
+        );
+      }
 
       const data = req.body;
       const report = await prisma.activityReport.upsert({
@@ -178,6 +185,13 @@ router.post(
       const activityId = String(req.params.activityId);
       const activity = await prisma.activity.findFirst({ where: { id: activityId, deletedAt: null } });
       if (!activity) throw new AppError(404, 'Kegiatan tidak ditemukan.', 'NOT_FOUND');
+      if (activity.status !== ActivityStatus.COMPLETED) {
+        throw new AppError(
+          400,
+          'Status kegiatan harus diubah menjadi Terlaksana terlebih dahulu sebelum mengisi laporan atau mengunggah dokumentasi.',
+          'ACTIVITY_NOT_COMPLETED'
+        );
+      }
 
       const report = await prisma.activityReport.upsert({
         where: { activityId },
@@ -320,6 +334,13 @@ router.post(
       const activityId = String(req.params.activityId);
       const activity = await prisma.activity.findFirst({ where: { id: activityId, deletedAt: null } });
       if (!activity) throw new AppError(404, 'Kegiatan tidak ditemukan.', 'NOT_FOUND');
+      if (activity.status !== ActivityStatus.COMPLETED) {
+        throw new AppError(
+          400,
+          'Status kegiatan harus diubah menjadi Terlaksana terlebih dahulu sebelum mengisi laporan atau mengunggah dokumentasi.',
+          'ACTIVITY_NOT_COMPLETED'
+        );
+      }
 
       const files = (req.files as Express.Multer.File[]) || [];
       if (files.length === 0) throw new AppError(400, 'Pilih minimal satu file laporan.', 'NO_FILES');
@@ -403,6 +424,13 @@ router.post(
       const activityId = String(req.params.activityId);
       const activity = await prisma.activity.findFirst({ where: { id: activityId, deletedAt: null } });
       if (!activity) throw new AppError(404, 'Kegiatan tidak ditemukan.', 'NOT_FOUND');
+      if (activity.status !== ActivityStatus.COMPLETED) {
+        throw new AppError(
+          400,
+          'Status kegiatan harus diubah menjadi Terlaksana terlebih dahulu sebelum mengisi laporan atau mengunggah dokumentasi.',
+          'ACTIVITY_NOT_COMPLETED'
+        );
+      }
 
       const files = (req.files as Express.Multer.File[]) || [];
       if (files.length === 0) throw new AppError(400, 'Pilih minimal satu gambar dokumentasi.', 'NO_FILES');

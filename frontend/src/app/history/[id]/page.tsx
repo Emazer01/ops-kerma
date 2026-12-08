@@ -16,6 +16,7 @@ import {
   RotateCcw,
   MessageSquare,
   FileWarning,
+  Lock,
 } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
 import { Button } from '@/components/ui/Button';
@@ -174,6 +175,27 @@ export default function HistoryDetailPage() {
     loadData();
   };
 
+  const handleMarkCompleted = async () => {
+    try {
+      await apiFetch(`/activities/${id}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: 'COMPLETED' }),
+      });
+      showToast({
+        type: 'success',
+        title: 'Status Diperbarui',
+        message: 'Status kegiatan diubah menjadi Terlaksana. Dokumentasi dan laporan kini terbuka.',
+      });
+      loadData();
+    } catch (err: unknown) {
+      showToast({
+        type: 'error',
+        title: 'Gagal',
+        message: err instanceof Error ? err.message : 'Gagal mengubah status kegiatan.',
+      });
+    }
+  };
+
   if (loading) {
     return (
       <AppShell>
@@ -187,6 +209,7 @@ export default function HistoryDetailPage() {
   }
 
   const repStatus: ReportStatus = activity.report?.reportStatus || 'BELUM_DILAPORKAN';
+  const isCompleted = activity.status === 'COMPLETED';
 
   return (
     <AppShell>
@@ -230,7 +253,31 @@ export default function HistoryDetailPage() {
           </div>
         </div>
 
-        {activity.status === 'COMPLETED' && (!activity.report?.documents || activity.report.documents.length === 0) && (
+        {!isCompleted && (
+          <Card className="border-2 border-amber-400 bg-amber-50/60 shadow-sm">
+            <CardHeader className="bg-amber-100/70 border-b border-amber-200 flex flex-wrap items-center justify-between gap-2 py-3">
+              <h2 className="flex items-center gap-2 text-sm font-bold text-amber-950">
+                <Lock className="h-4 w-4 text-[#D97706]" />
+                Dokumentasi & Laporan Terkunci (Kegiatan Belum Terlaksana)
+              </h2>
+              <Badge className={ACTIVITY_STATUS_META[activity.status].badgeClass}>
+                {ACTIVITY_STATUS_META[activity.status].label}
+              </Badge>
+            </CardHeader>
+            <CardContent className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-3 text-xs text-amber-950">
+              <p>
+                Pengisian laporan hasil, unggah dokumen laporan, dan unggah foto dokumentasi hanya dibuka setelah status kegiatan diganti menjadi <strong>Terlaksana</strong>.
+              </p>
+              {hasPermission('activity:update') && (
+                <Button type="button" size="sm" variant="gold" className="shrink-0" onClick={handleMarkCompleted}>
+                  <CheckCircle className="h-3.5 w-3.5" /> Ubah Status ke Terlaksana
+                </Button>
+              )}
+            </CardContent>
+          </Card>
+        )}
+
+        {isCompleted && (!activity.report?.documents || activity.report.documents.length === 0) && (
           <Card className="border-2 border-red-400 bg-red-50/40 shadow-sm">
             <CardHeader className="bg-red-100/70 border-b border-red-200 py-3">
               <h2 className="flex items-center gap-2 text-sm font-bold text-red-950">
@@ -239,7 +286,7 @@ export default function HistoryDetailPage() {
               </h2>
             </CardHeader>
             <CardContent className="py-3 text-xs text-red-900">
-              Kegiatan ini berstatus <strong>Completed</strong> tetapi belum memiliki dokumen laporan pelaksanaan. Silakan unggah dokumen pada bagian <strong>Dokumen Laporan Pelaksanaan & Notulensi</strong> di bawah.
+              Kegiatan ini berstatus <strong>Terlaksana</strong> tetapi belum memiliki dokumen laporan pelaksanaan. Silakan unggah dokumen pada bagian <strong>Dokumen Laporan Pelaksanaan & Notulensi</strong> di bawah.
             </CardContent>
           </Card>
         )}
@@ -257,10 +304,10 @@ export default function HistoryDetailPage() {
                     <label className="block font-semibold text-slate-700 mb-1">Uraian Pelaksanaan Kegiatan</label>
                     <textarea
                       rows={4}
-                      disabled={!hasPermission('report:write')}
+                      disabled={!isCompleted || !hasPermission('report:write')}
                       value={reportForm.executionSummary}
                       onChange={(e) => setReportForm({ ...reportForm, executionSummary: e.target.value })}
-                      className="w-full rounded-lg border border-slate-300 p-3 text-sm"
+                      className="w-full rounded-lg border border-slate-300 p-3 text-sm disabled:bg-slate-50"
                       placeholder="Ringkasan jalannya kegiatan..."
                     />
                   </div>
@@ -268,10 +315,10 @@ export default function HistoryDetailPage() {
                     <label className="block font-semibold text-slate-700 mb-1">Hasil Kegiatan / Kesepakatan</label>
                     <textarea
                       rows={4}
-                      disabled={!hasPermission('report:write')}
+                      disabled={!isCompleted || !hasPermission('report:write')}
                       value={reportForm.results}
                       onChange={(e) => setReportForm({ ...reportForm, results: e.target.value })}
-                      className="w-full rounded-lg border border-slate-300 p-3 text-sm"
+                      className="w-full rounded-lg border border-slate-300 p-3 text-sm disabled:bg-slate-50"
                       placeholder="Poin-poin hasil utama dan capaian..."
                     />
                   </div>
@@ -280,34 +327,34 @@ export default function HistoryDetailPage() {
                       <label className="block font-semibold text-slate-700 mb-1">Kesimpulan</label>
                       <textarea
                         rows={3}
-                        disabled={!hasPermission('report:write')}
+                        disabled={!isCompleted || !hasPermission('report:write')}
                         value={reportForm.conclusions}
                         onChange={(e) => setReportForm({ ...reportForm, conclusions: e.target.value })}
-                        className="w-full rounded-lg border border-slate-300 p-3 text-sm"
+                        className="w-full rounded-lg border border-slate-300 p-3 text-sm disabled:bg-slate-50"
                       />
                     </div>
                     <div>
                       <label className="block font-semibold text-slate-700 mb-1">Rencana Tindak Lanjut</label>
                       <textarea
                         rows={3}
-                        disabled={!hasPermission('report:write')}
+                        disabled={!isCompleted || !hasPermission('report:write')}
                         value={reportForm.followUp}
                         onChange={(e) => setReportForm({ ...reportForm, followUp: e.target.value })}
-                        className="w-full rounded-lg border border-slate-300 p-3 text-sm"
+                        className="w-full rounded-lg border border-slate-300 p-3 text-sm disabled:bg-slate-50"
                       />
                     </div>
                   </div>
                   <label className="flex items-center gap-2 text-slate-700">
                     <input
                       type="checkbox"
-                      disabled={!hasPermission('report:write')}
+                      disabled={!isCompleted || !hasPermission('report:write')}
                       checked={reportForm.requiresFollowUp}
                       onChange={(e) => setReportForm({ ...reportForm, requiresFollowUp: e.target.checked })}
                     />
                     Kegiatan ini memerlukan tindak lanjut lebih lanjut
                   </label>
 
-                  {hasPermission('report:write') && (
+                  {isCompleted && hasPermission('report:write') && (
                     <div className="flex flex-wrap justify-end gap-2 pt-2">
                       <Button type="submit" variant="secondary">
                         <Save className="h-3.5 w-3.5" /> Simpan Draft Laporan
@@ -329,21 +376,28 @@ export default function HistoryDetailPage() {
                 <h2 className="text-sm font-bold text-[#14243A]">Dokumen Laporan Pelaksanaan & Notulensi</h2>
               </CardHeader>
               <CardContent className="space-y-4">
-                {hasPermission('document:upload') && (
-                  <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-4 space-y-3">
-                    <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-end">
-                      <div className="w-full sm:w-64">
-                        <label className="block text-xs font-semibold text-slate-700 mb-1">Jenis Dokumen Laporan</label>
-                        <select value={docCategory} onChange={(e) => setDocCategory(e.target.value)} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs">
-                          {REPORT_DOC_CATEGORIES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
-                        </select>
-                      </div>
-                      <Button size="sm" disabled={docFiles.length === 0} onClick={handleUploadReportDocs}>
-                        <Upload className="h-3.5 w-3.5" /> Unggah Dokumen ({docFiles.length})
-                      </Button>
-                    </div>
-                    <FileUploadZone files={docFiles} onFilesChange={setDocFiles} />
+                {!isCompleted ? (
+                  <div className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50/70 p-3 text-xs text-amber-900">
+                    <Lock className="h-4 w-4 shrink-0 text-[#D97706]" />
+                    <span>Upload dokumen laporan terkunci. Ubah status kegiatan menjadi <strong>Terlaksana</strong> terlebih dahulu.</span>
                   </div>
+                ) : (
+                  hasPermission('document:upload') && (
+                    <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-4 space-y-3">
+                      <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-end">
+                        <div className="w-full sm:w-64">
+                          <label className="block text-xs font-semibold text-slate-700 mb-1">Jenis Dokumen Laporan</label>
+                          <select value={docCategory} onChange={(e) => setDocCategory(e.target.value)} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs">
+                            {REPORT_DOC_CATEGORIES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+                          </select>
+                        </div>
+                        <Button size="sm" disabled={docFiles.length === 0} onClick={handleUploadReportDocs}>
+                          <Upload className="h-3.5 w-3.5" /> Unggah Dokumen ({docFiles.length})
+                        </Button>
+                      </div>
+                      <FileUploadZone files={docFiles} onFilesChange={setDocFiles} />
+                    </div>
+                  )
                 )}
 
                 <div className="divide-y divide-slate-200 rounded-lg border border-slate-200">
@@ -387,31 +441,38 @@ export default function HistoryDetailPage() {
                 </h2>
               </CardHeader>
               <CardContent className="space-y-4">
-                {hasPermission('documentation:upload') && (
-                  <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-4 space-y-3">
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1">Kategori Foto</label>
-                        <select value={photoCategory} onChange={(e) => setPhotoCategory(e.target.value)} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs">
-                          {PHOTO_CATEGORIES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
-                        </select>
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1">Caption / Keterangan</label>
-                        <input value={photoCaption} onChange={(e) => setPhotoCaption(e.target.value)} placeholder="Contoh: Foto bersama delegasi" className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs" />
-                      </div>
-                      <Button size="sm" disabled={photoFiles.length === 0} onClick={handleUploadPhotos}>
-                        <Upload className="h-3.5 w-3.5" /> Unggah Foto ({photoFiles.length})
-                      </Button>
-                    </div>
-                    <FileUploadZone
-                      files={photoFiles}
-                      onFilesChange={setPhotoFiles}
-                      accept=".jpg,.jpeg,.png"
-                      label="Pilih atau seret foto dokumentasi (JPG, JPEG, PNG)"
-                      hint="Mendukung upload banyak foto sekaligus."
-                    />
+                {!isCompleted ? (
+                  <div className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50/70 p-3 text-xs text-amber-900">
+                    <Lock className="h-4 w-4 shrink-0 text-[#D97706]" />
+                    <span>Upload foto dokumentasi terkunci. Ubah status kegiatan menjadi <strong>Terlaksana</strong> terlebih dahulu.</span>
                   </div>
+                ) : (
+                  hasPermission('documentation:upload') && (
+                    <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-4 space-y-3">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+                        <div>
+                          <label className="block text-xs font-semibold text-slate-700 mb-1">Kategori Foto</label>
+                          <select value={photoCategory} onChange={(e) => setPhotoCategory(e.target.value)} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs">
+                            {PHOTO_CATEGORIES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-slate-700 mb-1">Caption / Keterangan</label>
+                          <input value={photoCaption} onChange={(e) => setPhotoCaption(e.target.value)} placeholder="Contoh: Foto bersama delegasi" className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs" />
+                        </div>
+                        <Button size="sm" disabled={photoFiles.length === 0} onClick={handleUploadPhotos}>
+                          <Upload className="h-3.5 w-3.5" /> Unggah Foto ({photoFiles.length})
+                        </Button>
+                      </div>
+                      <FileUploadZone
+                        files={photoFiles}
+                        onFilesChange={setPhotoFiles}
+                        accept=".jpg,.jpeg,.png"
+                        label="Pilih atau seret foto dokumentasi (JPG, JPEG, PNG)"
+                        hint="Mendukung upload banyak foto sekaligus."
+                      />
+                    </div>
+                  )
                 )}
 
                 {!activity.documentation || activity.documentation.length === 0 ? (
