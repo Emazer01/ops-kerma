@@ -20,7 +20,13 @@ import { AppError } from '../../middleware/errorHandler';
 import { storageService } from '../../services/storage.service';
 import { recordAudit } from '../../services/audit.service';
 import { appendTimeline } from '../../services/timeline.service';
-import { ACTIVITY_DETAIL_INCLUDE, detectScheduleConflicts } from './activities.service';
+import {
+  ACTIVITY_DETAIL_INCLUDE,
+  assertPreparationReadyForStatus,
+  computeAutoActivityStatus,
+  detectScheduleConflicts,
+  evaluatePreparationProgress,
+} from './activities.service';
 
 const router = Router();
 router.use(authenticate);
@@ -335,6 +341,15 @@ router.post(
         return;
       }
 
+      const progress = evaluatePreparationProgress(data.preparationInstructions, []);
+      assertPreparationReadyForStatus(data.status, progress);
+      const effectiveStatus = computeAutoActivityStatus(
+        data.status,
+        progress,
+        new Date(data.startDate),
+        new Date(effectiveEndDate)
+      );
+
       const created = await prisma.activity.create({
         data: {
           title: data.title,
@@ -362,7 +377,7 @@ router.post(
           notes: data.notes || null,
           additionalInfo: data.additionalInfo || null,
           preparationInstructions: data.preparationInstructions || null,
-          status: data.status,
+          status: effectiveStatus,
           createdById: req.user!.id,
           updatedById: req.user!.id,
           personnel: {
@@ -435,6 +450,45 @@ router.get('/:id', requirePermission('activity:read'), async (req: Request, res:
     if (!activity) {
       throw new AppError(404, 'Kegiatan tidak ditemukan.', 'NOT_FOUND');
     }
+
+    if (activity.status === ActivityStatus.READY) {
+      const progress = evaluatePreparationProgress(
+        activity.preparationInstructions,
+        activity.documents.map((d) => d.id)
+      );
+      const autoStatus = computeAutoActivityStatus(
+        activity.status,
+        progress,
+        activity.startDate,
+        activity.endDate
+      );
+      if (autoStatus === ActivityStatus.ON_GOING) {
+        const promoted = await prisma.activity.update({
+          where: { id },
+          data: { status: ActivityStatus.ON_GOING },
+          include: ACTIVITY_DETAIL_INCLUDE,
+        });
+        await prisma.activityReport.upsert({
+          where: { activityId: id },
+          update: {},
+          create: {
+            activityId: id,
+            reportStatus: ReportStatus.BELUM_DILAPORKAN,
+            createdById: req.user!.id,
+          },
+        });
+        await appendTimeline({
+          activityId: id,
+          actorId: req.user!.id,
+          eventType: 'STATUS_AUTO_UPDATED',
+          title: 'Status otomatis berubah menjadi ON_GOING',
+          description: 'Jadwal kegiatan telah memasuki tanggal pelaksanaan dengan persiapan lengkap.',
+        });
+        res.json({ success: true, data: promoted });
+        return;
+      }
+    }
+
     res.json({ success: true, data: activity });
   } catch (err) {
     next(err);
@@ -449,7 +503,10 @@ router.put(
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const id = String(req.params.id);
-      const existing = await prisma.activity.findFirst({ where: { id, deletedAt: null } });
+      const existing = await prisma.activity.findFirst({
+        where: { id, deletedAt: null },
+        include: { documents: { select: { id: true } } },
+      });
       if (!existing) throw new AppError(404, 'Kegiatan tidak ditemukan.', 'NOT_FOUND');
 
       const data = req.body;
@@ -459,6 +516,18 @@ router.put(
       if (new Date(effectiveEndDate) < new Date(data.startDate)) {
         throw new AppError(400, 'Tanggal selesai tidak boleh lebih awal dari tanggal mulai.', 'INVALID_DATE_RANGE');
       }
+
+      const progress = evaluatePreparationProgress(
+        data.preparationInstructions,
+        existing.documents.map((d) => d.id)
+      );
+      assertPreparationReadyForStatus(data.status, progress);
+      const effectiveStatus = computeAutoActivityStatus(
+        data.status,
+        progress,
+        new Date(data.startDate),
+        new Date(effectiveEndDate)
+      );
 
       const personnelIds = (data.personnel as Array<{ personnelId?: string | null }>)
         .map((p) => p.personnelId)
@@ -517,7 +586,7 @@ router.put(
             notes: data.notes || null,
             additionalInfo: data.additionalInfo || null,
             preparationInstructions: data.preparationInstructions || null,
-            status: data.status,
+            status: effectiveStatus,
             updatedById: req.user!.id,
             personnel: {
               create: data.personnel.map((p: z.infer<typeof personnelItemSchema>) => ({
@@ -663,10 +732,19 @@ router.patch(
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const id = String(req.params.id);
-      const existing = await prisma.activity.findFirst({ where: { id, deletedAt: null } });
+      const existing = await prisma.activity.findFirst({
+        where: { id, deletedAt: null },
+        include: { documents: { select: { id: true } } },
+      });
       if (!existing) throw new AppError(404, 'Kegiatan tidak ditemukan.', 'NOT_FOUND');
 
       const { status, notes } = req.body;
+      const progress = evaluatePreparationProgress(
+        existing.preparationInstructions,
+        existing.documents.map((d) => d.id)
+      );
+      assertPreparationReadyForStatus(status, progress);
+
       const updated = await prisma.activity.update({
         where: { id },
         data: { status, updatedById: req.user!.id },
@@ -715,10 +793,28 @@ router.patch(
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const id = String(req.params.id);
-      const existing = await prisma.activity.findFirst({ where: { id, deletedAt: null } });
+      const existing = await prisma.activity.findFirst({
+        where: { id, deletedAt: null },
+        include: { documents: { select: { id: true } } },
+      });
       if (!existing) throw new AppError(404, 'Kegiatan tidak ditemukan.', 'NOT_FOUND');
 
       const { notes, additionalInfo, preparationInstructions } = req.body;
+      const nextPrepInstructions =
+        preparationInstructions !== undefined
+          ? preparationInstructions
+          : existing.preparationInstructions;
+      const progress = evaluatePreparationProgress(
+        nextPrepInstructions,
+        existing.documents.map((d) => d.id)
+      );
+      const nextStatus = computeAutoActivityStatus(
+        existing.status,
+        progress,
+        existing.startDate,
+        existing.endDate
+      );
+
       const updated = await prisma.activity.update({
         where: { id },
         data: {
@@ -727,9 +823,31 @@ router.patch(
           ...(preparationInstructions !== undefined
             ? { preparationInstructions: preparationInstructions || null }
             : {}),
+          ...(nextStatus !== existing.status ? { status: nextStatus } : {}),
           updatedById: req.user!.id,
         },
       });
+
+      if (nextStatus !== existing.status) {
+        if (nextStatus === ActivityStatus.ON_GOING) {
+          await prisma.activityReport.upsert({
+            where: { activityId: id },
+            update: {},
+            create: {
+              activityId: id,
+              reportStatus: ReportStatus.BELUM_DILAPORKAN,
+              createdById: req.user!.id,
+            },
+          });
+        }
+        await appendTimeline({
+          activityId: id,
+          actorId: req.user!.id,
+          eventType: 'STATUS_AUTO_UPDATED',
+          title: `Status otomatis berubah menjadi ${nextStatus}`,
+          description: `Diperbarui otomatis dari ${existing.status} ke ${nextStatus} berdasarkan progres instruksi persiapan (${progress.fulfilled}/${progress.total}).`,
+        });
+      }
 
       await appendTimeline({
         activityId: id,

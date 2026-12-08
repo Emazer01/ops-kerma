@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import {
   ArrowLeft,
@@ -33,6 +34,7 @@ import {
   REPORT_STATUS_META,
 } from '@/lib/constants';
 import { Activity, FileRecord, ReportStatus } from '@/lib/types';
+import { evaluatePrepTodos, parsePrepTodos } from '@/lib/prepTodos';
 import { formatDateId, formatDateTimeId, formatFileSize } from '@/lib/utils';
 
 export default function HistoryDetailPage() {
@@ -210,6 +212,10 @@ export default function HistoryDetailPage() {
 
   const repStatus: ReportStatus = activity.report?.reportStatus || 'BELUM_DILAPORKAN';
   const isCompleted = activity.status === 'COMPLETED';
+  const prepProgress = evaluatePrepTodos(
+    parsePrepTodos(activity.preparationInstructions),
+    activity.documents
+  );
 
   return (
     <AppShell>
@@ -265,14 +271,36 @@ export default function HistoryDetailPage() {
               </Badge>
             </CardHeader>
             <CardContent className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-3 text-xs text-amber-950">
-              <p>
-                Pengisian laporan hasil, unggah dokumen laporan, dan unggah foto dokumentasi hanya dibuka setelah status kegiatan diganti menjadi <strong>Terlaksana</strong>.
-              </p>
-              {hasPermission('activity:update') && (
-                <Button type="button" size="sm" variant="gold" className="shrink-0" onClick={handleMarkCompleted}>
-                  <CheckCircle className="h-3.5 w-3.5" /> Ubah Status ke Terlaksana
-                </Button>
-              )}
+              <div className="space-y-1">
+                <p>
+                  Pengisian laporan hasil, unggah dokumen laporan, dan unggah foto dokumentasi hanya dibuka setelah status kegiatan diganti menjadi <strong>Terlaksana</strong>.
+                </p>
+                {!prepProgress.isAllFulfilled && (
+                  <p className="font-semibold text-red-700">
+                    Masih ada {prepProgress.missingTasks.length} item persiapan yang belum memiliki dokumen atau catatan. Lengkapi instruksi persiapan terlebih dahulu sebelum mengubah status ke Terlaksana.
+                  </p>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {!prepProgress.isAllFulfilled && (
+                  <Link href={`/activities/${id}`}>
+                    <Button type="button" size="sm" variant="outline">
+                      Lengkapi Persiapan di Detail Kegiatan
+                    </Button>
+                  </Link>
+                )}
+                {hasPermission('activity:update') && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="gold"
+                    disabled={!prepProgress.isAllFulfilled}
+                    onClick={handleMarkCompleted}
+                  >
+                    <CheckCircle className="h-3.5 w-3.5" /> Ubah Status ke Terlaksana
+                  </Button>
+                )}
+              </div>
             </CardContent>
           </Card>
         )}

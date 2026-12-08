@@ -29,7 +29,13 @@ import {
   FileRecord,
   Personnel,
 } from '@/lib/types';
-import { createEmptyPrepTodo, parsePrepTodos, PrepTodoItem, serializePrepTodos } from '@/lib/prepTodos';
+import {
+  createEmptyPrepTodo,
+  evaluatePrepTodos,
+  parsePrepTodos,
+  PrepTodoItem,
+  serializePrepTodos,
+} from '@/lib/prepTodos';
 import { PrepTodoListEditor } from './PrepTodoListEditor';
 import { formatDateId, toInputDate } from '@/lib/utils';
 
@@ -171,6 +177,7 @@ export function ActivityForm({
   const watchedDateMode = watch('dateMode');
   const watchedLocationScope = watch('locationScope');
   const selectedType = activityTypes.find((t) => t.id === watchedTypeId);
+  const prepProgress = evaluatePrepTodos(prepTodos, initialData?.documents, pendingFilesMap);
 
   useEffect(() => {
     Promise.all([
@@ -260,15 +267,21 @@ export function ActivityForm({
   const submitPayload = async (payload: Record<string, unknown>, overrideConflicts = false) => {
     setSaving(true);
     try {
-      const body = JSON.stringify({ ...payload, overrideConflicts });
+      const requestedStatus = String(payload.status || 'PLANNED');
+      const hasPendingDocs = prepTodos.some(
+        (item) => item.task.trim().length > 0 && (pendingFilesMap[item.id] || []).length > 0
+      );
+      const initialSaveStatus =
+        hasPendingDocs && ['READY', 'ON_GOING', 'COMPLETED'].includes(requestedStatus)
+          ? 'PLANNED'
+          : requestedStatus;
+
+      const body = JSON.stringify({ ...payload, status: initialSaveStatus, overrideConflicts });
       const res = initialData
         ? await apiFetch<{ data: Activity }>(`/activities/${initialData.id}`, { method: 'PUT', body })
         : await apiFetch<{ data: Activity }>('/activities', { method: 'POST', body });
 
       const activityId = res.data.id;
-      const hasPendingDocs = prepTodos.some(
-        (item) => item.task.trim().length > 0 && (pendingFilesMap[item.id] || []).length > 0
-      );
 
       if (hasPendingDocs) {
         try {
@@ -301,6 +314,13 @@ export function ActivityForm({
               preparationInstructions: serializePrepTodos(updatedTodos),
             }),
           });
+
+          if (requestedStatus === 'COMPLETED' || requestedStatus === 'ON_GOING') {
+            await apiFetch(`/activities/${activityId}/status`, {
+              method: 'PATCH',
+              body: JSON.stringify({ status: requestedStatus }),
+            });
+          }
         } catch (uploadErr: unknown) {
           showToast({
             type: 'error',
@@ -353,8 +373,12 @@ export function ActivityForm({
       return;
     }
     const nonEmptyTodos = prepTodos.filter((item) => item.task.trim().length > 0);
-    if (nonEmptyTodos.length === 0) {
-      showToast({ type: 'error', title: 'Validasi Form', message: 'Tambahkan minimal 1 item instruksi persiapan.' });
+    if (['READY', 'ON_GOING', 'COMPLETED'].includes(values.status) && !prepProgress.isAllFulfilled) {
+      showToast({
+        type: 'error',
+        title: 'Persiapan Belum Lengkap',
+        message: 'Lengkapi seluruh item instruksi persiapan (dokumen atau catatan) terlebih dahulu sebelum memilih status Ready, On Going, atau Terlaksana.',
+      });
       return;
     }
     const payload = {
@@ -431,10 +455,18 @@ export function ActivityForm({
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">Status Kegiatan *</label>
               <select {...register('status')} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
-                {Object.entries(ACTIVITY_STATUS_META).map(([k, v]) => (
-                  <option key={k} value={k}>{v.label}</option>
-                ))}
+                {Object.entries(ACTIVITY_STATUS_META).map(([k, v]) => {
+                  const locked = !prepProgress.isAllFulfilled && ['READY', 'ON_GOING', 'COMPLETED'].includes(k);
+                  return (
+                    <option key={k} value={k} disabled={locked}>
+                      {v.label}{locked ? ' (Lengkapi Persiapan)' : ''}
+                    </option>
+                  );
+                })}
               </select>
+              <p className="mt-1 text-[11px] text-slate-500">
+                Status otomatis berubah ke <strong>Preparation</strong> saat sebagian item terisi dan <strong>Ready</strong> saat semua item terpenuhi.
+              </p>
             </div>
 
             <div className="md:col-span-2">

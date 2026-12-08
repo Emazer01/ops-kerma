@@ -58,15 +58,65 @@ export function parsePrepTodos(raw?: string | null): PrepTodoItem[] {
     }));
 }
 
+export function isPrepTodoFulfilled(
+  item: PrepTodoItem,
+  existingDocIds?: Set<string>,
+  pendingCount = 0
+): boolean {
+  const validDocs = existingDocIds
+    ? item.documentIds.filter((id) => existingDocIds.has(id)).length
+    : item.documentIds.length;
+  return validDocs > 0 || pendingCount > 0 || item.note.trim().length > 0;
+}
+
+export function evaluatePrepTodos(
+  items: PrepTodoItem[],
+  existingDocuments?: Array<{ id: string }>,
+  pendingFilesMap?: Record<string, File[]>
+): {
+  total: number;
+  fulfilled: number;
+  missingTasks: string[];
+  isAllFulfilled: boolean;
+} {
+  const existingDocIds = existingDocuments
+    ? new Set(existingDocuments.map((d) => d.id))
+    : undefined;
+  const nonEmptyItems = items.filter((item) => item.task.trim().length > 0);
+  const missingTasks: string[] = [];
+  let fulfilled = 0;
+
+  for (const item of nonEmptyItems) {
+    const pendingCount = pendingFilesMap?.[item.id]?.length || 0;
+    if (isPrepTodoFulfilled(item, existingDocIds, pendingCount)) {
+      fulfilled += 1;
+    } else {
+      missingTasks.push(item.task.trim());
+    }
+  }
+
+  const total = nonEmptyItems.length;
+  return {
+    total,
+    fulfilled,
+    missingTasks,
+    isAllFulfilled: fulfilled === total,
+  };
+}
+
 export function serializePrepTodos(items: PrepTodoItem[]): string {
   const cleaned = items
-    .map((item) => ({
-      id: item.id || generateTodoId(),
-      task: item.task.trim(),
-      note: (item.note || '').trim(),
-      documentIds: Array.isArray(item.documentIds) ? item.documentIds : [],
-      completed: Boolean(item.completed),
-    }))
+    .map((item) => {
+      const note = (item.note || '').trim();
+      const documentIds = Array.isArray(item.documentIds) ? item.documentIds : [];
+      return {
+        id: item.id || generateTodoId(),
+        task: item.task.trim(),
+        note,
+        documentIds,
+        completed: documentIds.length > 0 || note.length > 0,
+      };
+    })
     .filter((item) => item.task.length > 0);
 
   return JSON.stringify({

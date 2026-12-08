@@ -32,7 +32,13 @@ import { FilePreviewModal } from '@/components/ui/FilePreviewModal';
 import { useToast } from '@/components/ui/ToastProvider';
 import { useAuth } from '@/context/AuthContext';
 import { apiFetch, downloadAuthorizedFile } from '@/lib/api';
-import { createEmptyPrepTodo, parsePrepTodos, PrepTodoItem, serializePrepTodos } from '@/lib/prepTodos';
+import {
+  createEmptyPrepTodo,
+  evaluatePrepTodos,
+  parsePrepTodos,
+  PrepTodoItem,
+  serializePrepTodos,
+} from '@/lib/prepTodos';
 import {
   ACTIVITY_STATUS_META,
   EXECUTION_FORMAT_LABELS,
@@ -172,15 +178,11 @@ export default function ActivityDetailPage() {
   const handleSaveNotesInline = async (e: React.FormEvent) => {
     e.preventDefault();
     const nonEmptyTodos = prepTodos.filter((item) => item.task.trim().length > 0);
-    if (
-      !notesForm.notes.trim() ||
-      !notesForm.additionalInfo.trim() ||
-      nonEmptyTodos.length === 0
-    ) {
+    if (!notesForm.notes.trim() || !notesForm.additionalInfo.trim()) {
       showToast({
         type: 'error',
         title: 'Validasi Form',
-        message: 'Catatan kegiatan, informasi tambahan, dan minimal 1 item instruksi persiapan tidak boleh kosong.',
+        message: 'Catatan kegiatan dan informasi tambahan tidak boleh kosong.',
       });
       return;
     }
@@ -205,14 +207,6 @@ export default function ActivityDetailPage() {
 
   const handleSaveTodosOnly = async () => {
     const nonEmptyTodos = prepTodos.filter((item) => item.task.trim().length > 0);
-    if (nonEmptyTodos.length === 0) {
-      showToast({
-        type: 'error',
-        title: 'Validasi Form',
-        message: 'Tambahkan minimal 1 item instruksi persiapan.',
-      });
-      return;
-    }
     setSavingNotes(true);
     try {
       await apiFetch(`/activities/${id}/notes`, {
@@ -269,6 +263,7 @@ export default function ActivityDetailPage() {
 
   const isPreReady = ['DRAFT', 'PLANNED', 'PREPARATION'].includes(activity.status);
   const isCompleted = activity.status === 'COMPLETED';
+  const prepProgress = evaluatePrepTodos(prepTodos, activity.documents);
   const linkedDocIds = new Set(prepTodos.flatMap((t) => t.documentIds));
   const unlinkedDocs = (activity.documents || []).filter((doc) => !linkedDocIds.has(doc.id));
 
@@ -302,9 +297,15 @@ export default function ActivityDetailPage() {
                   onChange={(e) => handleStatusChange(e.target.value as ActivityStatus)}
                   className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium"
                 >
-                  {Object.entries(ACTIVITY_STATUS_META).map(([k, v]) => (
-                    <option key={k} value={k}>Ubah Status: {v.label}</option>
-                  ))}
+                  {Object.entries(ACTIVITY_STATUS_META).map(([k, v]) => {
+                    const isLockedStatus =
+                      !prepProgress.isAllFulfilled && ['READY', 'ON_GOING', 'COMPLETED'].includes(k);
+                    return (
+                      <option key={k} value={k} disabled={isLockedStatus}>
+                        Ubah Status: {v.label}{isLockedStatus ? ' — Lengkapi Persiapan Dulu' : ''}
+                      </option>
+                    );
+                  })}
                 </select>
                 <Link href={`/activities/${id}/edit`}>
                   <Button variant="outline" size="sm">
@@ -365,9 +366,12 @@ export default function ActivityDetailPage() {
                       </div>
                     </div>
                     <div className="border-t border-amber-200 pt-3">
-                      <label className="block font-semibold text-slate-800 mb-2">
+                      <label className="block font-semibold text-slate-800 mb-1">
                         Instruksi Persiapan (To-Do List) *
                       </label>
+                      <p className="text-[11px] text-amber-900 mb-2">
+                        Status kegiatan akan otomatis berubah menjadi <strong>Preparation</strong> saat sebagian item terisi, dan <strong>Ready</strong> saat seluruh item memiliki dokumen atau catatan.
+                      </p>
                       <PrepTodoListEditor
                         items={prepTodos}
                         onChange={setPrepTodos}
@@ -407,15 +411,23 @@ export default function ActivityDetailPage() {
                   </Badge>
                 </CardHeader>
                 <CardContent className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-3 text-xs">
-                  <p className="text-slate-700">
-                    Untuk mengisi dokumentasi foto dan mengunggah laporan pelaksanaan kegiatan, ubah status kegiatan menjadi <strong>Terlaksana</strong> terlebih dahulu.
-                  </p>
+                  <div className="space-y-1">
+                    <p className="text-slate-700">
+                      Untuk mengisi dokumentasi foto dan mengunggah laporan pelaksanaan kegiatan, ubah status kegiatan menjadi <strong>Terlaksana</strong> terlebih dahulu.
+                    </p>
+                    {!prepProgress.isAllFulfilled && (
+                      <p className="text-amber-800 font-medium">
+                        Masih ada {prepProgress.missingTasks.length} item persiapan yang belum memiliki dokumen atau catatan.
+                      </p>
+                    )}
+                  </div>
                   {hasPermission('activity:update') && (
                     <Button
                       type="button"
                       size="sm"
                       variant="gold"
                       className="shrink-0"
+                      disabled={!prepProgress.isAllFulfilled}
                       onClick={() => handleStatusChange('COMPLETED')}
                     >
                       <CheckCircle2 className="h-3.5 w-3.5" /> Ubah Status ke Terlaksana
