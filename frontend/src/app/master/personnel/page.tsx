@@ -30,8 +30,6 @@ export default function MasterPersonnelPage() {
     position: '',
     bidang: '',
     unit: '',
-    email: '',
-    phone: '',
     isActive: true,
   });
 
@@ -53,7 +51,7 @@ export default function MasterPersonnelPage() {
 
   const openCreate = () => {
     setEditing(null);
-    setForm({ fullName: '', nip: '', rank: '', position: '', bidang: '', unit: '', email: '', phone: '', isActive: true });
+    setForm({ fullName: '', nip: '', rank: '', position: '', bidang: '', unit: '', isActive: true });
     setModalOpen(true);
   };
 
@@ -66,8 +64,6 @@ export default function MasterPersonnelPage() {
       position: p.position || '',
       bidang: p.bidang || '',
       unit: p.unit || '',
-      email: p.email || '',
-      phone: p.phone || '',
       isActive: p.isActive,
     });
     setModalOpen(true);
@@ -81,9 +77,7 @@ export default function MasterPersonnelPage() {
       !form.rank.trim() ||
       !form.position.trim() ||
       !form.bidang.trim() ||
-      !form.unit.trim() ||
-      !form.email.trim() ||
-      !form.phone.trim()
+      !form.unit.trim()
     ) {
       showToast({
         type: 'error',
@@ -163,7 +157,6 @@ export default function MasterPersonnelPage() {
                     <th className="px-4 py-3 font-semibold">Pangkat & Jabatan</th>
                     <th className="px-4 py-3 font-semibold">Bidang</th>
                     <th className="px-4 py-3 font-semibold">Satuan / Pus</th>
-                    <th className="px-4 py-3 font-semibold">Kontak</th>
                     <th className="px-4 py-3 font-semibold">Status</th>
                     {canWrite && <th className="px-4 py-3 font-semibold text-right">Aksi</th>}
                   </tr>
@@ -179,10 +172,6 @@ export default function MasterPersonnelPage() {
                       </td>
                       <td className="px-4 py-3 text-slate-600">{p.bidang || '-'}</td>
                       <td className="px-4 py-3 text-slate-600">{p.unit || '-'}</td>
-                      <td className="px-4 py-3 text-slate-600">
-                        <p>{p.email || '-'}</p>
-                        <p className="text-[11px] text-slate-500">{p.phone || '-'}</p>
-                      </td>
                       <td className="px-4 py-3">
                         <Badge className={p.isActive ? 'bg-green-100 text-green-800 border-green-300' : 'bg-slate-100 text-slate-600 border-slate-300'}>
                           {p.isActive ? 'Aktif' : 'Nonaktif'}
@@ -231,16 +220,6 @@ export default function MasterPersonnelPage() {
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">Satuan / Pus *</label>
               <input required value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} placeholder="Contoh: Puskerma / Satintel" className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
-            </div>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Email *</label>
-              <input required type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Nomor Telepon *</label>
-              <input required value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
             </div>
           </div>
           <label className="flex items-center gap-2 text-xs text-slate-700 pt-1">
