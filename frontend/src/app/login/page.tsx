@@ -37,11 +37,6 @@ export default function LoginPage() {
     }
   };
 
-  const quickFill = (em: string, pw: string) => {
-    setEmail(em);
-    setPassword(pw);
-  };
-
   return (
     <div className="min-h-screen flex items-center justify-center bg-kerma-hero px-4 py-8">
       <div className="w-full max-w-md rounded-2xl border border-[#C5A45B]/30 bg-white shadow-2xl overflow-hidden">
@@ -104,33 +99,6 @@ export default function LoginPage() {
               'Masuk ke Sistem'
             )}
           </Button>
-
-          <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-            <p className="text-[11px] font-semibold text-slate-700 mb-2">Akun Pengujian Lokal (Seed Data):</p>
-            <div className="grid grid-cols-3 gap-1.5">
-              <button
-                type="button"
-                onClick={() => quickFill('admin@kerma.go.id', 'Admin123!')}
-                className="rounded border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-[#14243A] hover:border-[#C5A45B]"
-              >
-                Admin
-              </button>
-              <button
-                type="button"
-                onClick={() => quickFill('staf@kerma.go.id', 'Staf123!')}
-                className="rounded border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-[#14243A] hover:border-[#C5A45B]"
-              >
-                Staf
-              </button>
-              <button
-                type="button"
-                onClick={() => quickFill('kabid@kerma.go.id', 'Kabid123!')}
-                className="rounded border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-[#14243A] hover:border-[#C5A45B]"
-              >
-                Kabid
-              </button>
-            </div>
-          </div>
         </form>
       </div>
     </div>
