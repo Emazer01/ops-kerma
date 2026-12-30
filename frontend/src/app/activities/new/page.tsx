@@ -13,7 +13,7 @@ function NewActivityContent() {
     <div className="space-y-4">
       <div>
         <h1 className="text-lg font-bold text-[#14243A]">Buat Rencana Kegiatan Baru</h1>
-        <p className="text-xs text-slate-500">Lengkapi identitas, klasifikasi 4 dimensi, lokasi, waktu, personel, dan counterpart.</p>
+        <p className="text-xs text-slate-500">Lengkapi identitas, klasifikasi 4 dimensi, lokasi, waktu, dan personel kegiatan.</p>
       </div>
       <ActivityForm defaultStartDate={dateParam} />
     </div>

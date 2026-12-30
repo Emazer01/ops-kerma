@@ -24,7 +24,7 @@ export default function EditActivityPage() {
       <div className="space-y-4">
         <div>
           <h1 className="text-lg font-bold text-[#14243A]">Edit Rencana Kegiatan</h1>
-          <p className="text-xs text-slate-500">Perbarui jadwal, lokasi, klasifikasi, personel, atau counterpart kegiatan.</p>
+          <p className="text-xs text-slate-500">Perbarui jadwal, lokasi, klasifikasi, dan personel kegiatan.</p>
         </div>
         {loading ? (
           <Skeleton className="h-96 w-full" />

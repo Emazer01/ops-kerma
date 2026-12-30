@@ -413,7 +413,7 @@ export default function DashboardPage() {
 
             <Card className="lg:col-span-12">
               <CardHeader>
-                <h2 className="text-sm font-bold text-[#14243A]">Distribusi Kegiatan Berdasarkan Negara Counterpart</h2>
+                <h2 className="text-sm font-bold text-[#14243A]">Distribusi Kegiatan Berdasarkan Negara</h2>
               </CardHeader>
               <CardContent className="h-60">
                 <ResponsiveContainer width="100%" height="100%">
@@ -448,7 +448,6 @@ export default function DashboardPage() {
                       <th className="px-4 py-2.5 font-semibold">Kegiatan & Jenis</th>
                       <th className="px-4 py-2.5 font-semibold">Tanggal</th>
                       <th className="px-4 py-2.5 font-semibold">Lokasi</th>
-                      <th className="px-4 py-2.5 font-semibold">Counterpart</th>
                       <th className="px-4 py-2.5 font-semibold">Status</th>
                     </tr>
                   </thead>
@@ -479,9 +478,6 @@ export default function DashboardPage() {
                               <MapPin className="h-3 w-3 shrink-0" />
                               {[act.locationCity, act.locationCountry?.name].filter(Boolean).join(', ') || '-'}
                             </span>
-                          </td>
-                          <td className="px-4 py-3 text-slate-600">
-                            {act.counterparts.map((c) => c.counterpart.name).join(', ') || '-'}
                           </td>
                           <td className="px-4 py-3">
                             <Badge className={ACTIVITY_STATUS_META[act.status].badgeClass}>
@@ -516,7 +512,7 @@ export default function DashboardPage() {
                       <p className="mt-1 text-[11px] text-slate-500">{formatDateId(act.endDate)}</p>
                       <p className="mt-1 flex items-center gap-1 text-[11px] text-slate-600 truncate">
                         <Globe className="h-3 w-3 shrink-0" />
-                        {act.counterparts[0]?.counterpart.country.name || act.locationCountry?.name || '-'}
+                        {act.locationCountry?.name || '-'}
                       </p>
                     </Link>
                   ))}

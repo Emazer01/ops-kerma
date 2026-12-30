@@ -8,7 +8,6 @@ import {
   Calendar,
   MapPin,
   Users,
-  Building2,
   FileText,
   Upload,
   Eye,
@@ -17,7 +16,6 @@ import {
   Pencil,
   Clock,
   CheckCircle2,
-  Archive,
   AlertTriangle,
   Save,
   FileWarning,
@@ -27,6 +25,7 @@ import { AppShell } from '@/components/layout/AppShell';
 import { PrepTodoListEditor } from '@/components/activities/PrepTodoListEditor';
 import { Button } from '@/components/ui/Button';
 import { Badge, Card, CardContent, CardHeader, Skeleton } from '@/components/ui/Primitives';
+import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { FileUploadZone } from '@/components/ui/FileUploadZone';
 import { FilePreviewModal } from '@/components/ui/FilePreviewModal';
 import { useToast } from '@/components/ui/ToastProvider';
@@ -65,6 +64,7 @@ export default function ActivityDetailPage() {
   });
   const [prepTodos, setPrepTodos] = useState<PrepTodoItem[]>([]);
   const [uploadingItemId, setUploadingItemId] = useState<string | null>(null);
+  const [changingStatus, setChangingStatus] = useState(false);
   const [savingNotes, setSavingNotes] = useState(false);
   const [previewDoc, setPreviewDoc] = useState<FileRecord | null>(null);
 
@@ -89,6 +89,7 @@ export default function ActivityDetailPage() {
   }, [loadData]);
 
   const handleStatusChange = async (newStatus: ActivityStatus) => {
+    setChangingStatus(true);
     try {
       await apiFetch(`/activities/${id}/status`, {
         method: 'PATCH',
@@ -98,6 +99,8 @@ export default function ActivityDetailPage() {
       loadData();
     } catch (err: unknown) {
       showToast({ type: 'error', title: 'Gagal', message: err instanceof Error ? err.message : 'Gagal mengubah status.' });
+    } finally {
+      setChangingStatus(false);
     }
   };
 
@@ -292,21 +295,23 @@ export default function ActivityDetailPage() {
           <div className="flex flex-wrap items-center gap-2">
             {hasPermission('activity:update') && (
               <>
-                <select
+                <SearchableSelect
                   value={activity.status}
-                  onChange={(e) => handleStatusChange(e.target.value as ActivityStatus)}
-                  className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium"
-                >
-                  {Object.entries(ACTIVITY_STATUS_META).map(([k, v]) => {
+                  disabled={changingStatus}
+                  onChange={(v) => handleStatusChange(v as ActivityStatus)}
+                  placeholder="Ubah Status"
+                  searchPlaceholder="Cari status..."
+                  className="w-56"
+                  options={Object.entries(ACTIVITY_STATUS_META).map(([k, v]) => {
                     const isLockedStatus =
                       !prepProgress.isAllFulfilled && ['READY', 'ON_GOING', 'COMPLETED'].includes(k);
-                    return (
-                      <option key={k} value={k} disabled={isLockedStatus}>
-                        Ubah Status: {v.label}{isLockedStatus ? ' — Lengkapi Persiapan Dulu' : ''}
-                      </option>
-                    );
+                    return {
+                      value: k,
+                      label: `Ubah Status: ${v.label}${isLockedStatus ? ' — Lengkapi Persiapan Dulu' : ''}`,
+                      disabled: isLockedStatus,
+                    };
                   })}
-                </select>
+                />
                 <Link href={`/activities/${id}/edit`}>
                   <Button variant="outline" size="sm">
                     <Pencil className="h-3.5 w-3.5" /> Edit Rencana
@@ -387,9 +392,9 @@ export default function ActivityDetailPage() {
                     </div>
                     {hasPermission('activity:update') && (
                       <div className="flex justify-end">
-                        <Button type="submit" size="sm" variant="gold" disabled={savingNotes}>
+                        <Button type="submit" size="sm" variant="gold" loading={savingNotes} loadingText="Menyimpan...">
                           <Save className="h-3.5 w-3.5" />
-                          {savingNotes ? 'Menyimpan...' : 'Simpan Catatan & Persiapan'}
+                          Simpan Catatan & Persiapan
                         </Button>
                       </div>
                     )}
@@ -428,6 +433,8 @@ export default function ActivityDetailPage() {
                       variant="gold"
                       className="shrink-0"
                       disabled={!prepProgress.isAllFulfilled}
+                      loading={changingStatus}
+                      loadingText="Memperbarui..."
                       onClick={() => handleStatusChange('COMPLETED')}
                     >
                       <CheckCircle2 className="h-3.5 w-3.5" /> Ubah Status ke Terlaksana
@@ -461,11 +468,13 @@ export default function ActivityDetailPage() {
                           type="button"
                           size="sm"
                           variant="danger"
-                          disabled={reportFiles.length === 0 || uploadingReport}
+                          disabled={reportFiles.length === 0}
+                          loading={uploadingReport}
+                          loadingText="Mengunggah..."
                           onClick={handleUploadReportDocsInline}
                         >
                           <Upload className="h-3.5 w-3.5" />
-                          {uploadingReport ? 'Mengunggah...' : `Unggah Laporan Pelaksanaan (${reportFiles.length})`}
+                          Unggah Laporan Pelaksanaan ({reportFiles.length})
                         </Button>
                       </div>
                     </div>
@@ -561,63 +570,38 @@ export default function ActivityDetailPage() {
               </CardContent>
             </Card>
 
-            {/* Counterparts & Personnel */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <Card>
-                <CardHeader>
-                  <h2 className="flex items-center gap-2 text-sm font-bold text-[#14243A]">
-                    <Building2 className="h-4 w-4 text-[#C5A45B]" /> Counterpart Terlibat
-                  </h2>
-                </CardHeader>
-                <CardContent className="space-y-2 text-xs">
-                  {activity.counterparts.length === 0 ? (
-                    <p className="text-slate-500">Belum ada counterpart dipilih.</p>
-                  ) : (
-                    activity.counterparts.map((c) => (
-                      <div key={c.counterpartId} className="rounded-lg border border-slate-200 p-2.5">
+            {/* Personnel */}
+            <Card>
+              <CardHeader>
+                <h2 className="flex items-center gap-2 text-sm font-bold text-[#14243A]">
+                  <Users className="h-4 w-4 text-[#C5A45B]" /> Personel & PIC
+                </h2>
+              </CardHeader>
+              <CardContent className="space-y-2 text-xs">
+                {activity.personnel.length === 0 ? (
+                  <p className="text-slate-500">Belum ada personel ditugaskan.</p>
+                ) : (
+                  activity.personnel.map((p, idx) => (
+                    <div key={p.id || idx} className="rounded-lg border border-slate-200 p-2.5 flex items-center justify-between">
+                      <div>
                         <p className="font-semibold text-[#14243A]">
-                          {c.counterpart.name}
-                          {c.isPrimary && <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-800">Utama</span>}
+                          {p.isExternal
+                            ? p.externalName
+                            : `${p.personnel?.rank || ''} ${p.personnel?.fullName || ''}`.trim()}
                         </p>
-                        <p className="text-slate-500">{c.counterpart.country.name} • {c.counterpart.institution || '-'}</p>
+                        <p className="text-slate-500">
+                          {p.roleInActivity || (p.isExternal ? p.externalInstitution : p.personnel?.unit) || '-'}
+                        </p>
                       </div>
-                    ))
-                  )}
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardHeader>
-                  <h2 className="flex items-center gap-2 text-sm font-bold text-[#14243A]">
-                    <Users className="h-4 w-4 text-[#C5A45B]" /> Personel & PIC
-                  </h2>
-                </CardHeader>
-                <CardContent className="space-y-2 text-xs">
-                  {activity.personnel.length === 0 ? (
-                    <p className="text-slate-500">Belum ada personel ditugaskan.</p>
-                  ) : (
-                    activity.personnel.map((p, idx) => (
-                      <div key={p.id || idx} className="rounded-lg border border-slate-200 p-2.5 flex items-center justify-between">
-                        <div>
-                          <p className="font-semibold text-[#14243A]">
-                            {p.isExternal
-                              ? p.externalName
-                              : `${p.personnel?.rank || ''} ${p.personnel?.fullName || ''}`.trim()}
-                          </p>
-                          <p className="text-slate-500">
-                            {p.roleInActivity || (p.isExternal ? p.externalInstitution : p.personnel?.unit) || '-'}
-                          </p>
-                        </div>
-                        <div className="flex gap-1">
-                          {p.isPic && <Badge className="bg-[#14243A] text-[#C5A45B] border-[#14243A]">PIC</Badge>}
-                          {p.isExternal && <Badge className="bg-amber-50 text-amber-800 border-amber-200">Eksternal</Badge>}
-                        </div>
+                      <div className="flex gap-1">
+                        {p.isPic && <Badge className="bg-[#14243A] text-[#C5A45B] border-[#14243A]">PIC</Badge>}
+                        {p.isExternal && <Badge className="bg-amber-50 text-amber-800 border-amber-200">Eksternal</Badge>}
                       </div>
-                    ))
-                  )}
-                </CardContent>
-              </Card>
-            </div>
+                    </div>
+                  ))
+                )}
+              </CardContent>
+            </Card>
 
             {/* Instruksi Persiapan & Dokumen (To-Do List) untuk status selain DRAFT/PLANNED/PREPARATION */}
             {!isPreReady && (
@@ -627,9 +611,16 @@ export default function ActivityDetailPage() {
                     <FileText className="h-4 w-4 text-[#1D3557]" /> Instruksi Persiapan & Dokumen (To-Do List)
                   </h2>
                   {hasPermission('activity:update') && (
-                    <Button type="button" size="sm" variant="outline" disabled={savingNotes} onClick={handleSaveTodosOnly}>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      loading={savingNotes}
+                      loadingText="Menyimpan..."
+                      onClick={handleSaveTodosOnly}
+                    >
                       <Save className="h-3.5 w-3.5" />
-                      {savingNotes ? 'Menyimpan...' : 'Simpan Perubahan'}
+                      Simpan Perubahan
                     </Button>
                   )}
                 </CardHeader>
@@ -694,32 +685,8 @@ export default function ActivityDetailPage() {
             )}
           </div>
 
-          {/* Right Column: Linked Archives & Timeline */}
+          {/* Right Column: Timeline */}
           <div className="space-y-6">
-            <Card>
-              <CardHeader>
-                <h2 className="flex items-center gap-2 text-sm font-bold text-[#14243A]">
-                  <Archive className="h-4 w-4 text-[#C5A45B]" /> Arsip Counterpart Terkait
-                </h2>
-              </CardHeader>
-              <CardContent className="space-y-2 text-xs">
-                {!activity.archiveRelations || activity.archiveRelations.length === 0 ? (
-                  <p className="text-slate-500">Belum ada arsip counterpart terhubung.</p>
-                ) : (
-                  activity.archiveRelations.map((rel) => (
-                    <Link
-                      key={rel.id}
-                      href={`/archives/${rel.archive.id}`}
-                      className="block rounded-lg border border-slate-200 p-2.5 hover:border-[#C5A45B]"
-                    >
-                      <p className="font-semibold text-[#14243A]">{rel.archive.title}</p>
-                      <p className="text-slate-500">{rel.archive.counterpartName} • {formatDateId(rel.archive.reportDate)}</p>
-                    </Link>
-                  ))
-                )}
-              </CardContent>
-            </Card>
-
             <Card>
               <CardHeader>
                 <h2 className="flex items-center gap-2 text-sm font-bold text-[#14243A]">

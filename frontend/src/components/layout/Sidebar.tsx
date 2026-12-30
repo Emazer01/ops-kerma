@@ -8,7 +8,6 @@ import {
   CalendarDays,
   ClipboardList,
   History,
-  Archive,
   Database,
   Users,
   ShieldAlert,
@@ -123,13 +122,6 @@ export function Sidebar({ mobileOpen, onClose }: SidebarProps) {
           </Link>
         )}
 
-        {hasPermission('archive:read') && (
-          <Link href="/archives" className={linkClass(isActive('/archives'))} onClick={onClose}>
-            <Archive className="h-4 w-4 shrink-0" />
-            <span>Arsip Counterpart</span>
-          </Link>
-        )}
-
         {hasPermission('report:export') && (
           <Link href="/reports" className={linkClass(isActive('/reports'))} onClick={onClose}>
             <FileBarChart2 className="h-4 w-4 shrink-0" />
@@ -154,9 +146,6 @@ export function Sidebar({ mobileOpen, onClose }: SidebarProps) {
               <div className="mt-1 space-y-0.5">
                 <Link href="/master/personnel" className={subLinkClass(isActive('/master/personnel'))} onClick={onClose}>
                   <span>Data Personel</span>
-                </Link>
-                <Link href="/master/counterparts" className={subLinkClass(isActive('/master/counterparts'))} onClick={onClose}>
-                  <span>Data Counterpart</span>
                 </Link>
                 <Link href="/master/activity-types" className={subLinkClass(isActive('/master/activity-types'))} onClick={onClose}>
                   <span>Jenis Kegiatan</span>

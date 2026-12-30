@@ -5,20 +5,19 @@ import { FileSpreadsheet, FileText, FileBarChart2 } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
 import { Button } from '@/components/ui/Button';
 import { Card, CardContent, CardHeader } from '@/components/ui/Primitives';
+import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { apiFetch, downloadAuthorizedFile } from '@/lib/api';
 import { ACTIVITY_STATUS_META } from '@/lib/constants';
-import { ActivityType, Counterpart, Country } from '@/lib/types';
+import { ActivityType, Country } from '@/lib/types';
 
 const REPORT_TABS = [
   { id: 'all', label: '1. Seluruh Kegiatan' },
   { id: 'by-type', label: '2. Berdasarkan Jenis' },
   { id: 'by-country', label: '3. Berdasarkan Negara' },
-  { id: 'by-counterpart', label: '4. Berdasarkan Counterpart' },
-  { id: 'by-month', label: '5. Per Bulan & Tahun' },
-  { id: 'completed', label: '6. Telah Terlaksana' },
-  { id: 'missing-report', label: '7. Belum Ada Laporan' },
-  { id: 'by-personnel', label: '8. Personel Terlibat' },
-  { id: 'archives', label: '9. Arsip Counterpart' },
+  { id: 'by-month', label: '4. Per Bulan & Tahun' },
+  { id: 'completed', label: '5. Telah Terlaksana' },
+  { id: 'missing-report', label: '6. Belum Ada Laporan' },
+  { id: 'by-personnel', label: '7. Personel Terlibat' },
 ];
 
 export default function ReportsPage() {
@@ -30,25 +29,21 @@ export default function ReportsPage() {
   });
   const [types, setTypes] = useState<ActivityType[]>([]);
   const [countries, setCountries] = useState<Country[]>([]);
-  const [counterparts, setCounterparts] = useState<Counterpart[]>([]);
 
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [year, setYear] = useState('');
   const [activityTypeId, setActivityTypeId] = useState('');
   const [countryId, setCountryId] = useState('');
-  const [counterpartId, setCounterpartId] = useState('');
   const [status, setStatus] = useState('');
 
   useEffect(() => {
     Promise.all([
       apiFetch<{ data: ActivityType[] }>('/master/activity-types'),
       apiFetch<{ data: Country[] }>('/master/countries'),
-      apiFetch<{ data: Counterpart[] }>('/master/counterparts'),
-    ]).then(([tRes, cRes, cpRes]) => {
+    ]).then(([tRes, cRes]) => {
       setTypes(tRes.data);
       setCountries(cRes.data);
-      setCounterparts(cpRes.data);
     });
   }, []);
 
@@ -59,10 +54,9 @@ export default function ReportsPage() {
     if (year) p.set('year', year);
     if (activityTypeId) p.set('activityTypeId', activityTypeId);
     if (countryId) p.set('countryId', countryId);
-    if (counterpartId) p.set('counterpartId', counterpartId);
     if (status) p.set('status', status);
     return p.toString();
-  }, [dateFrom, dateTo, year, activityTypeId, countryId, counterpartId, status]);
+  }, [dateFrom, dateTo, year, activityTypeId, countryId, status]);
 
   useEffect(() => {
     const q = buildQuery();
@@ -71,7 +65,22 @@ export default function ReportsPage() {
     });
   }, [reportType, buildQuery]);
 
+  const [exporting, setExporting] = useState<'excel' | 'pdf' | null>(null);
+
   const queryStr = buildQuery();
+
+  const handleExport = async (type: 'excel' | 'pdf') => {
+    setExporting(type);
+    try {
+      const ext = type === 'excel' ? 'xlsx' : 'pdf';
+      await downloadAuthorizedFile(
+        `/reports/${reportType}/export/${type}${queryStr ? `?${queryStr}` : ''}`,
+        `Rekap_${reportType}.${ext}`
+      );
+    } finally {
+      setExporting(null);
+    }
+  };
 
   return (
     <AppShell>
@@ -81,30 +90,24 @@ export default function ReportsPage() {
             <h1 className="flex items-center gap-2 text-lg font-bold text-[#14243A]">
               <FileBarChart2 className="h-5 w-5 text-[#C5A45B]" /> Laporan & Rekapitulasi Operasional
             </h1>
-            <p className="text-xs text-slate-500">9 jenis laporan rekapitulasi terintegrasi dengan export Excel (.xlsx) dan PDF.</p>
+            <p className="text-xs text-slate-500">7 jenis laporan rekapitulasi terintegrasi dengan export Excel (.xlsx) dan PDF.</p>
           </div>
           <div className="flex flex-wrap gap-2">
             <Button
               variant="outline"
               size="sm"
-              onClick={() =>
-                downloadAuthorizedFile(
-                  `/reports/${reportType}/export/excel${queryStr ? `?${queryStr}` : ''}`,
-                  `Rekap_${reportType}.xlsx`
-                )
-              }
+              loading={exporting === 'excel'}
+              loadingText="Mengunduh Excel..."
+              onClick={() => handleExport('excel')}
             >
               <FileSpreadsheet className="h-3.5 w-3.5 text-green-700" /> Export Excel (.xlsx)
             </Button>
             <Button
               variant="outline"
               size="sm"
-              onClick={() =>
-                downloadAuthorizedFile(
-                  `/reports/${reportType}/export/pdf${queryStr ? `?${queryStr}` : ''}`,
-                  `Rekap_${reportType}.pdf`
-                )
-              }
+              loading={exporting === 'pdf'}
+              loadingText="Mengunduh PDF..."
+              onClick={() => handleExport('pdf')}
             >
               <FileText className="h-3.5 w-3.5 text-red-700" /> Export PDF
             </Button>
@@ -129,26 +132,40 @@ export default function ReportsPage() {
         </div>
 
         {/* Filters */}
-        <Card className="p-4 grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-7 gap-2.5">
+        <Card className="p-4 grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
           <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} title="Dari Tanggal" className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs" />
           <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} title="Sampai Tanggal" className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs" />
           <input type="number" placeholder="Tahun" value={year} onChange={(e) => setYear(e.target.value)} className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs" />
-          <select value={activityTypeId} onChange={(e) => setActivityTypeId(e.target.value)} className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs">
-            <option value="">Semua Jenis</option>
-            {types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-          </select>
-          <select value={countryId} onChange={(e) => setCountryId(e.target.value)} className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs">
-            <option value="">Semua Negara</option>
-            {countries.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-          <select value={counterpartId} onChange={(e) => setCounterpartId(e.target.value)} className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs">
-            <option value="">Semua Counterpart</option>
-            {counterparts.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-          <select value={status} onChange={(e) => setStatus(e.target.value)} className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs">
-            <option value="">Semua Status</option>
-            {Object.entries(ACTIVITY_STATUS_META).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
-          </select>
+          <SearchableSelect
+            value={activityTypeId}
+            onChange={setActivityTypeId}
+            placeholder="Semua Jenis"
+            searchPlaceholder="Cari jenis..."
+            options={[
+              { value: '', label: 'Semua Jenis' },
+              ...types.map((t) => ({ value: t.id, label: t.name })),
+            ]}
+          />
+          <SearchableSelect
+            value={countryId}
+            onChange={setCountryId}
+            placeholder="Semua Negara"
+            searchPlaceholder="Cari negara..."
+            options={[
+              { value: '', label: 'Semua Negara' },
+              ...countries.map((c) => ({ value: c.id, label: c.name })),
+            ]}
+          />
+          <SearchableSelect
+            value={status}
+            onChange={setStatus}
+            placeholder="Semua Status"
+            searchPlaceholder="Cari status..."
+            options={[
+              { value: '', label: 'Semua Status' },
+              ...Object.entries(ACTIVITY_STATUS_META).map(([k, v]) => ({ value: k, label: v.label })),
+            ]}
+          />
         </Card>
 
         <Card>

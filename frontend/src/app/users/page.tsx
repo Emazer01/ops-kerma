@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Plus, Pencil, Trash2, ShieldCheck } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
 import { Button } from '@/components/ui/Button';
+import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { Badge, Card, CardContent, CardHeader } from '@/components/ui/Primitives';
 import { ConfirmDialog, Modal } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/ToastProvider';
@@ -320,19 +321,20 @@ export default function UsersPage() {
         <form onSubmit={handleSave} className="space-y-3">
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">Pilih Personel (Wajib dari Master Personel) *</label>
-            <select
-              required
+            <SearchableSelect
+              size="sm"
               value={form.personnelId}
-              onChange={(e) => applySelectedPersonnel(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            >
-              <option value="">-- Pilih Personel Aktif --</option>
-              {availablePersonnel.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.rank ? `${p.rank} ` : ''}{p.fullName} — {[p.bidang, p.unit].filter(Boolean).join(' / ') || 'Tanpa Satuan'}
-                </option>
-              ))}
-            </select>
+              onChange={(v) => applySelectedPersonnel(v)}
+              placeholder="-- Pilih Personel Aktif --"
+              searchPlaceholder="Cari nama, pangkat, bidang..."
+              options={[
+                { value: '', label: '-- Pilih Personel Aktif --' },
+                ...availablePersonnel.map((p) => ({
+                  value: p.id,
+                  label: `${p.rank ? `${p.rank} ` : ''}${p.fullName} — ${[p.bidang, p.unit].filter(Boolean).join(' / ') || 'Tanpa Satuan'}`,
+                })),
+              ]}
+            />
           </div>
 
           {form.personnelId && (
@@ -351,11 +353,18 @@ export default function UsersPage() {
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">Role *</label>
-              <select required value={form.roleCode} onChange={(e) => setForm({ ...form, roleCode: e.target.value as RoleCode })} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
-                <option value="ADMIN">Super Admin</option>
-                <option value="STAF">Staf Operasional</option>
-                <option value="KABID">Kepala Bidang</option>
-              </select>
+              <SearchableSelect
+                size="sm"
+                value={form.roleCode}
+                onChange={(v) => setForm({ ...form, roleCode: v as RoleCode })}
+                placeholder="Pilih Role"
+                searchPlaceholder="Cari role..."
+                options={[
+                  { value: 'ADMIN', label: 'Super Admin' },
+                  { value: 'STAF', label: 'Staf Operasional' },
+                  { value: 'KABID', label: 'Kepala Bidang' },
+                ]}
+              />
             </div>
           </div>
           <div>

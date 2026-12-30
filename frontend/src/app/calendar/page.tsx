@@ -13,6 +13,7 @@ import { Plus, AlertTriangle } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
 import { Button } from '@/components/ui/Button';
 import { Card, CardContent } from '@/components/ui/Primitives';
+import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { Modal } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/ToastProvider';
 import { useAuth } from '@/context/AuthContext';
@@ -160,27 +161,57 @@ export default function CalendarPage() {
 
         {/* Filter Bar */}
         <Card className="p-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
-          <select value={activityTypeId} onChange={(e) => setActivityTypeId(e.target.value)} className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs">
-            <option value="">Semua Jenis Kegiatan</option>
-            {types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-          </select>
-          <select value={countryId} onChange={(e) => setCountryId(e.target.value)} className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs">
-            <option value="">Semua Negara</option>
-            {countries.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-          <select value={locationFilter} onChange={(e) => setLocationFilter(e.target.value)} className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs">
-            <option value="">Semua Lokasi (RI / Luar RI)</option>
-            <option value="INDONESIA">Indonesia</option>
-            <option value="LUAR_INDONESIA">Luar Indonesia</option>
-          </select>
-          <select value={status} onChange={(e) => setStatus(e.target.value)} className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs">
-            <option value="">Semua Status</option>
-            {Object.entries(ACTIVITY_STATUS_META).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
-          </select>
-          <select value={personnelId} onChange={(e) => setPersonnelId(e.target.value)} className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs">
-            <option value="">Semua Personel</option>
-            {personnel.map((p) => <option key={p.id} value={p.id}>{p.fullName}</option>)}
-          </select>
+          <SearchableSelect
+            value={activityTypeId}
+            onChange={setActivityTypeId}
+            placeholder="Semua Jenis Kegiatan"
+            searchPlaceholder="Cari jenis kegiatan..."
+            options={[
+              { value: '', label: 'Semua Jenis Kegiatan' },
+              ...types.map((t) => ({ value: t.id, label: t.name })),
+            ]}
+          />
+          <SearchableSelect
+            value={countryId}
+            onChange={setCountryId}
+            placeholder="Semua Negara"
+            searchPlaceholder="Cari negara..."
+            options={[
+              { value: '', label: 'Semua Negara' },
+              ...countries.map((c) => ({ value: c.id, label: c.name })),
+            ]}
+          />
+          <SearchableSelect
+            value={locationFilter}
+            onChange={setLocationFilter}
+            placeholder="Semua Lokasi (RI / Luar RI)"
+            searchPlaceholder="Cari lokasi..."
+            options={[
+              { value: '', label: 'Semua Lokasi (RI / Luar RI)' },
+              { value: 'INDONESIA', label: 'Indonesia' },
+              { value: 'LUAR_INDONESIA', label: 'Luar Indonesia' },
+            ]}
+          />
+          <SearchableSelect
+            value={status}
+            onChange={setStatus}
+            placeholder="Semua Status"
+            searchPlaceholder="Cari status..."
+            options={[
+              { value: '', label: 'Semua Status' },
+              ...Object.entries(ACTIVITY_STATUS_META).map(([k, v]) => ({ value: k, label: v.label })),
+            ]}
+          />
+          <SearchableSelect
+            value={personnelId}
+            onChange={setPersonnelId}
+            placeholder="Semua Personel"
+            searchPlaceholder="Cari personel..."
+            options={[
+              { value: '', label: 'Semua Personel' },
+              ...personnel.map((p) => ({ value: p.id, label: p.fullName })),
+            ]}
+          />
         </Card>
 
         {/* Legend */}

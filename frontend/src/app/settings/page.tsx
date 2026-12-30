@@ -98,7 +98,7 @@ export default function SettingsPage() {
                 </div>
               </div>
               <div className="flex justify-end">
-                <Button type="submit" disabled={saving}>
+                <Button type="submit" loading={saving} loadingText="Menyimpan...">
                   <Save className="h-4 w-4" /> Simpan Pengaturan
                 </Button>
               </div>

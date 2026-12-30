@@ -5,10 +5,11 @@ import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { AlertTriangle, Plus, Trash2, UserPlus, Building2, Save, ArrowLeft } from 'lucide-react';
+import { AlertTriangle, Plus, Trash2, UserPlus, Save, ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Card, CardContent, CardHeader } from '@/components/ui/Primitives';
 import { Modal } from '@/components/ui/Modal';
+import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { useToast } from '@/components/ui/ToastProvider';
 import { apiFetch, ApiError } from '@/lib/api';
 import {
@@ -24,7 +25,6 @@ import {
   ActivityPersonnelItem,
   ActivityType,
   ConflictDetail,
-  Counterpart,
   Country,
   FileRecord,
   Personnel,
@@ -95,7 +95,6 @@ export function ActivityForm({
   const [activityTypes, setActivityTypes] = useState<ActivityType[]>([]);
   const [countries, setCountries] = useState<Country[]>([]);
   const [masterPersonnel, setMasterPersonnel] = useState<Personnel[]>([]);
-  const [masterCounterparts, setMasterCounterparts] = useState<Counterpart[]>([]);
 
   const [selectedPersonnel, setSelectedPersonnel] = useState<ActivityPersonnelItem[]>(
     initialData?.personnel?.map((p) => ({
@@ -110,18 +109,7 @@ export function ActivityForm({
     })) || []
   );
 
-  const [selectedCounterparts, setSelectedCounterparts] = useState<
-    Array<{ counterpartId: string; isPrimary: boolean; roleNotes?: string }>
-  >(
-    initialData?.counterparts?.map((c) => ({
-      counterpartId: c.counterpartId,
-      isPrimary: c.isPrimary,
-      roleNotes: c.roleNotes || '',
-    })) || []
-  );
-
   const [pickPersonnelId, setPickPersonnelId] = useState('');
-  const [pickCounterpartId, setPickCounterpartId] = useState('');
   const [extForm, setExtForm] = useState({ name: '', rank: '', position: '', institution: '', role: '' });
   const [showExtModal, setShowExtModal] = useState(false);
 
@@ -129,6 +117,7 @@ export function ActivityForm({
   const [conflictModalOpen, setConflictModalOpen] = useState(false);
   const [pendingPayload, setPendingPayload] = useState<Record<string, unknown> | null>(null);
   const [saving, setSaving] = useState(false);
+  const [savingLabel, setSavingLabel] = useState('Menyimpan...');
 
   const [prepTodos, setPrepTodos] = useState<PrepTodoItem[]>(() => {
     const parsed = parsePrepTodos(initialData?.preparationInstructions);
@@ -184,12 +173,10 @@ export function ActivityForm({
       apiFetch<{ data: ActivityType[] }>('/master/activity-types?activeOnly=true'),
       apiFetch<{ data: Country[] }>('/master/countries'),
       apiFetch<{ data: Personnel[] }>('/master/personnel?activeOnly=true'),
-      apiFetch<{ data: Counterpart[] }>('/master/counterparts?activeOnly=true'),
-    ]).then(([tRes, cRes, pRes, cpRes]) => {
+    ]).then(([tRes, cRes, pRes]) => {
       setActivityTypes(tRes.data);
       setCountries(cRes.data);
       setMasterPersonnel(pRes.data);
-      setMasterCounterparts(cpRes.data);
 
       if (!initialData && tRes.data.length > 0) {
         setValue('activityTypeId', tRes.data[0].id);
@@ -250,22 +237,9 @@ export function ActivityForm({
     setShowExtModal(false);
   };
 
-  const addCounterpart = () => {
-    if (!pickCounterpartId) return;
-    if (selectedCounterparts.some((c) => c.counterpartId === pickCounterpartId)) return;
-    setSelectedCounterparts([
-      ...selectedCounterparts,
-      {
-        counterpartId: pickCounterpartId,
-        isPrimary: selectedCounterparts.length === 0,
-        roleNotes: '',
-      },
-    ]);
-    setPickCounterpartId('');
-  };
-
   const submitPayload = async (payload: Record<string, unknown>, overrideConflicts = false) => {
     setSaving(true);
+    setSavingLabel('Menyimpan...');
     try {
       const requestedStatus = String(payload.status || 'PLANNED');
       const hasPendingDocs = prepTodos.some(
@@ -284,6 +258,7 @@ export function ActivityForm({
       const activityId = res.data.id;
 
       if (hasPendingDocs) {
+        setSavingLabel('Mengunggah dokumen...');
         try {
           const updatedTodos: PrepTodoItem[] = [];
           for (const item of prepTodos) {
@@ -364,10 +339,6 @@ export function ActivityForm({
       showToast({ type: 'error', title: 'Validasi Form', message: 'Nama jenis kegiatan manual wajib diisi.' });
       return;
     }
-    if (selectedCounterparts.length === 0) {
-      showToast({ type: 'error', title: 'Validasi Form', message: 'Pilih minimal 1 counterpart yang terlibat.' });
-      return;
-    }
     if (selectedPersonnel.length === 0) {
       showToast({ type: 'error', title: 'Validasi Form', message: 'Tambahkan minimal 1 personel yang terlibat.' });
       return;
@@ -398,7 +369,7 @@ export function ActivityForm({
         isPic: p.isPic,
         roleInActivity: p.roleInActivity,
       })),
-      counterparts: selectedCounterparts,
+      counterparts: [],
     };
 
     await submitPayload(payload, false);
@@ -410,8 +381,8 @@ export function ActivityForm({
         <Button type="button" variant="outline" onClick={() => router.back()}>
           <ArrowLeft className="h-4 w-4" /> Kembali
         </Button>
-        <Button type="submit" disabled={saving}>
-          <Save className="h-4 w-4" /> {saving ? 'Menyimpan...' : initialData ? 'Simpan Perubahan' : 'Simpan Rencana Kegiatan'}
+        <Button type="submit" loading={saving} loadingText={savingLabel}>
+          <Save className="h-4 w-4" /> {initialData ? 'Simpan Perubahan' : 'Simpan Rencana Kegiatan'}
         </Button>
       </div>
 
@@ -430,12 +401,17 @@ export function ActivityForm({
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">Jenis Kegiatan *</label>
-              <select {...register('activityTypeId')} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
-                <option value="">-- Pilih Jenis Kegiatan --</option>
-                {activityTypes.map((t) => (
-                  <option key={t.id} value={t.id}>{t.name}</option>
-                ))}
-              </select>
+              <SearchableSelect
+                size="sm"
+                value={watchedTypeId || ''}
+                onChange={(v) => setValue('activityTypeId', v, { shouldValidate: true, shouldDirty: true })}
+                placeholder="-- Pilih Jenis Kegiatan --"
+                searchPlaceholder="Cari jenis kegiatan..."
+                options={[
+                  { value: '', label: '-- Pilih Jenis Kegiatan --' },
+                  ...activityTypes.map((t) => ({ value: t.id, label: t.name })),
+                ]}
+              />
               {errors.activityTypeId && <p className="mt-1 text-xs text-red-600">{errors.activityTypeId.message}</p>}
             </div>
 
@@ -454,16 +430,23 @@ export function ActivityForm({
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">Status Kegiatan *</label>
-              <select {...register('status')} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
-                {Object.entries(ACTIVITY_STATUS_META).map(([k, v]) => {
+              <SearchableSelect
+                size="sm"
+                value={watch('status')}
+                onChange={(v) =>
+                  setValue('status', v as FormValues['status'], { shouldValidate: true, shouldDirty: true })
+                }
+                placeholder="Pilih Status"
+                searchPlaceholder="Cari status..."
+                options={Object.entries(ACTIVITY_STATUS_META).map(([k, v]) => {
                   const locked = !prepProgress.isAllFulfilled && ['READY', 'ON_GOING', 'COMPLETED'].includes(k);
-                  return (
-                    <option key={k} value={k} disabled={locked}>
-                      {v.label}{locked ? ' (Lengkapi Persiapan)' : ''}
-                    </option>
-                  );
+                  return {
+                    value: k,
+                    label: `${v.label}${locked ? ' (Lengkapi Persiapan)' : ''}`,
+                    disabled: locked,
+                  };
                 })}
-              </select>
+              />
               <p className="mt-1 text-[11px] text-slate-500">
                 Status otomatis berubah ke <strong>Preparation</strong> saat sebagian item terisi dan <strong>Ready</strong> saat semua item terpenuhi.
               </p>
@@ -475,99 +458,79 @@ export function ActivityForm({
               {errors.description && <p className="mt-1 text-xs text-red-600">{errors.description.message}</p>}
             </div>
           </div>
-
-          {/* Counterparts */}
-          <div className="border-t border-slate-100 pt-4">
-            <label className="block text-xs font-semibold text-slate-700 mb-2">Counterpart / Pihak yang Terlibat</label>
-            <div className="flex flex-col sm:flex-row gap-2 mb-3">
-              <select value={pickCounterpartId} onChange={(e) => setPickCounterpartId(e.target.value)} className="min-w-0 w-full sm:flex-1 rounded-lg border border-slate-300 px-3 py-2 text-xs">
-                <option value="">-- Pilih Counterpart dari Master Data --</option>
-                {masterCounterparts.map((cp) => (
-                  <option key={cp.id} value={cp.id}>{cp.name} ({cp.country.name})</option>
-                ))}
-              </select>
-              <Button type="button" variant="secondary" className="shrink-0 w-full sm:w-auto" onClick={addCounterpart}>
-                <Building2 className="h-4 w-4" /> Tambah
-              </Button>
-            </div>
-            {selectedCounterparts.length > 0 && (
-              <div className="space-y-2">
-                {selectedCounterparts.map((sc, idx) => {
-                  const cp = masterCounterparts.find((c) => c.id === sc.counterpartId);
-                  return (
-                    <div key={sc.counterpartId} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
-                      <div className="min-w-0">
-                        <span className="font-semibold text-[#14243A] break-words">{cp?.name || sc.counterpartId}</span>
-                        <span className="ml-2 text-slate-500">({cp?.country.name})</span>
-                      </div>
-                      <div className="flex items-center gap-3 shrink-0">
-                        <label className="flex items-center gap-1">
-                          <input
-                            type="checkbox"
-                            checked={sc.isPrimary}
-                            onChange={(e) => {
-                              const next = [...selectedCounterparts];
-                              next[idx].isPrimary = e.target.checked;
-                              setSelectedCounterparts(next);
-                            }}
-                          />
-                          Mitra Utama
-                        </label>
-                        <button type="button" onClick={() => setSelectedCounterparts(selectedCounterparts.filter((_, i) => i !== idx))} className="text-red-600">
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
         </CardContent>
       </Card>
 
       {/* 2. Klasifikasi & Lokasi Kegiatan */}
       <Card>
         <CardHeader>
-          <h2 className="text-sm font-bold text-[#14243A]">2. Klasifikasi & Lokasi Pelaksanaan (Terpisah dari Negara Counterpart)</h2>
+          <h2 className="text-sm font-bold text-[#14243A]">2. Klasifikasi & Lokasi Pelaksanaan</h2>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">A. Lingkup Kegiatan</label>
-              <select {...register('scope')} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs">
-                {Object.entries(SCOPE_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-              </select>
+              <SearchableSelect
+                value={watch('scope')}
+                onChange={(v) => setValue('scope', v as FormValues['scope'], { shouldValidate: true, shouldDirty: true })}
+                placeholder="Pilih Lingkup"
+                searchPlaceholder="Cari lingkup..."
+                options={Object.entries(SCOPE_LABELS).map(([k, v]) => ({ value: k, label: v }))}
+              />
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">B. Asal Penyelenggara</label>
-              <select {...register('organizerOrigin')} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs">
-                {Object.entries(ORGANIZER_ORIGIN_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-              </select>
+              <SearchableSelect
+                value={watch('organizerOrigin')}
+                onChange={(v) =>
+                  setValue('organizerOrigin', v as FormValues['organizerOrigin'], { shouldValidate: true, shouldDirty: true })
+                }
+                placeholder="Pilih Asal Penyelenggara"
+                searchPlaceholder="Cari asal penyelenggara..."
+                options={Object.entries(ORGANIZER_ORIGIN_LABELS).map(([k, v]) => ({ value: k, label: v }))}
+              />
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">C. Lokasi Kegiatan</label>
-              <select {...register('locationScope')} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs">
-                {Object.entries(LOCATION_SCOPE_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-              </select>
+              <SearchableSelect
+                value={watchedLocationScope}
+                onChange={(v) =>
+                  setValue('locationScope', v as FormValues['locationScope'], { shouldValidate: true, shouldDirty: true })
+                }
+                placeholder="Pilih Lokasi"
+                searchPlaceholder="Cari lokasi..."
+                options={Object.entries(LOCATION_SCOPE_LABELS).map(([k, v]) => ({ value: k, label: v }))}
+              />
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">D. Format Pelaksanaan</label>
-              <select {...register('executionFormat')} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs">
-                {Object.entries(EXECUTION_FORMAT_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-              </select>
+              <SearchableSelect
+                value={watch('executionFormat')}
+                onChange={(v) =>
+                  setValue('executionFormat', v as FormValues['executionFormat'], { shouldValidate: true, shouldDirty: true })
+                }
+                placeholder="Pilih Format"
+                searchPlaceholder="Cari format..."
+                options={Object.entries(EXECUTION_FORMAT_LABELS).map(([k, v]) => ({ value: k, label: v }))}
+              />
             </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 border-t border-slate-100 pt-4">
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">Negara Lokasi Kegiatan *</label>
-              <select {...register('locationCountryId')} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs">
-                <option value="">-- Pilih Negara Lokasi --</option>
-                {countries
-                  .filter((c) => (watchedLocationScope === 'INDONESIA' ? c.iso2 === 'ID' : true))
-                  .map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-              </select>
+              <SearchableSelect
+                value={watch('locationCountryId') || ''}
+                onChange={(v) => setValue('locationCountryId', v, { shouldValidate: true, shouldDirty: true })}
+                placeholder="-- Pilih Negara Lokasi --"
+                searchPlaceholder="Cari negara..."
+                options={[
+                  { value: '', label: '-- Pilih Negara Lokasi --' },
+                  ...countries
+                    .filter((c) => (watchedLocationScope === 'INDONESIA' ? c.iso2 === 'ID' : true))
+                    .map((c) => ({ value: c.id, label: c.name })),
+                ]}
+              />
               {errors.locationCountryId && <p className="mt-1 text-xs text-red-600">{errors.locationCountryId.message}</p>}
             </div>
             <div>
@@ -602,10 +565,16 @@ export function ActivityForm({
         <CardContent className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-4">
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">Tipe Tanggal</label>
-            <select {...register('dateMode')} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs">
-              <option value="SINGLE_DATE">Satu Hari (Single Date)</option>
-              <option value="DATE_RANGE">Beberapa Hari (Date Range)</option>
-            </select>
+            <SearchableSelect
+              value={watchedDateMode}
+              onChange={(v) => setValue('dateMode', v as FormValues['dateMode'], { shouldValidate: true, shouldDirty: true })}
+              placeholder="Pilih Tipe Tanggal"
+              searchPlaceholder="Cari tipe tanggal..."
+              options={[
+                { value: 'SINGLE_DATE', label: 'Satu Hari (Single Date)' },
+                { value: 'DATE_RANGE', label: 'Beberapa Hari (Date Range)' },
+              ]}
+            />
           </div>
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">Tanggal Mulai *</label>
@@ -627,9 +596,13 @@ export function ActivityForm({
           </div>
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">Timezone</label>
-            <select {...register('timezone')} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs">
-              {TIMEZONES.map((tz) => <option key={tz} value={tz}>{tz}</option>)}
-            </select>
+            <SearchableSelect
+              value={watch('timezone')}
+              onChange={(v) => setValue('timezone', v, { shouldValidate: true, shouldDirty: true })}
+              placeholder="Pilih Timezone"
+              searchPlaceholder="Cari timezone..."
+              options={TIMEZONES.map((tz) => ({ value: tz, label: tz }))}
+            />
           </div>
         </CardContent>
       </Card>
@@ -644,12 +617,20 @@ export function ActivityForm({
         </CardHeader>
         <CardContent className="space-y-3">
           <div className="flex flex-col sm:flex-row gap-2">
-            <select value={pickPersonnelId} onChange={(e) => setPickPersonnelId(e.target.value)} className="min-w-0 w-full sm:flex-1 rounded-lg border border-slate-300 px-3 py-2 text-xs">
-              <option value="">-- Pilih Personel dari Master Data --</option>
-              {masterPersonnel.map((p) => (
-                <option key={p.id} value={p.id}>{p.rank ? `${p.rank} ` : ''}{p.fullName} — {p.unit || '-'}</option>
-              ))}
-            </select>
+            <SearchableSelect
+              value={pickPersonnelId}
+              onChange={setPickPersonnelId}
+              placeholder="-- Pilih Personel dari Master Data --"
+              searchPlaceholder="Cari nama, pangkat, atau satuan..."
+              className="sm:flex-1"
+              options={[
+                { value: '', label: '-- Pilih Personel dari Master Data --' },
+                ...masterPersonnel.map((p) => ({
+                  value: p.id,
+                  label: `${p.rank ? `${p.rank} ` : ''}${p.fullName} — ${p.unit || '-'}`,
+                })),
+              ]}
+            />
             <Button type="button" variant="secondary" className="shrink-0 w-full sm:w-auto" onClick={addMasterPersonnel}>
               <Plus className="h-4 w-4" /> Tambah Personel
             </Button>

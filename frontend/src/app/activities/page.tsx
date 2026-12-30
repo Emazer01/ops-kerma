@@ -7,6 +7,7 @@ import { Plus, Search, Copy, Trash2, Eye, Pencil, FileSpreadsheet, FileText, Cal
 import { AppShell } from '@/components/layout/AppShell';
 import { Button } from '@/components/ui/Button';
 import { Badge, Card, EmptyState, Skeleton } from '@/components/ui/Primitives';
+import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { ConfirmDialog } from '@/components/ui/Modal';
 import { Pagination } from '@/components/ui/Pagination';
 import { SortHeader } from '@/components/ui/SortHeader';
@@ -144,22 +145,46 @@ function ActivitiesListContent() {
             className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-3 text-xs"
           />
         </div>
-        <select value={activityTypeId} onChange={(e) => { setActivityTypeId(e.target.value); setPage(1); }} className="rounded-lg border border-slate-300 px-3 py-2 text-xs">
-          <option value="">Semua Jenis Kegiatan</option>
-          {types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-        </select>
-        <select value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }} className="rounded-lg border border-slate-300 px-3 py-2 text-xs">
-          <option value="">Semua Status</option>
-          {Object.entries(ACTIVITY_STATUS_META).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
-        </select>
-        <select value={scope} onChange={(e) => { setScope(e.target.value); setPage(1); }} className="rounded-lg border border-slate-300 px-3 py-2 text-xs">
-          <option value="">Semua Lingkup</option>
-          {Object.entries(SCOPE_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-        </select>
-        <select value={countryId} onChange={(e) => { setCountryId(e.target.value); setPage(1); }} className="rounded-lg border border-slate-300 px-3 py-2 text-xs">
-          <option value="">Semua Negara</option>
-          {countries.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-        </select>
+        <SearchableSelect
+          value={activityTypeId}
+          onChange={(v) => { setActivityTypeId(v); setPage(1); }}
+          placeholder="Semua Jenis Kegiatan"
+          searchPlaceholder="Cari jenis kegiatan..."
+          options={[
+            { value: '', label: 'Semua Jenis Kegiatan' },
+            ...types.map((t) => ({ value: t.id, label: t.name })),
+          ]}
+        />
+        <SearchableSelect
+          value={status}
+          onChange={(v) => { setStatus(v); setPage(1); }}
+          placeholder="Semua Status"
+          searchPlaceholder="Cari status..."
+          options={[
+            { value: '', label: 'Semua Status' },
+            ...Object.entries(ACTIVITY_STATUS_META).map(([k, v]) => ({ value: k, label: v.label })),
+          ]}
+        />
+        <SearchableSelect
+          value={scope}
+          onChange={(v) => { setScope(v); setPage(1); }}
+          placeholder="Semua Lingkup"
+          searchPlaceholder="Cari lingkup..."
+          options={[
+            { value: '', label: 'Semua Lingkup' },
+            ...Object.entries(SCOPE_LABELS).map(([k, v]) => ({ value: k, label: v })),
+          ]}
+        />
+        <SearchableSelect
+          value={countryId}
+          onChange={(v) => { setCountryId(v); setPage(1); }}
+          placeholder="Semua Negara"
+          searchPlaceholder="Cari negara..."
+          options={[
+            { value: '', label: 'Semua Negara' },
+            ...countries.map((c) => ({ value: c.id, label: c.name })),
+          ]}
+        />
       </Card>
 
       <Card>
@@ -170,16 +195,15 @@ function ActivitiesListContent() {
                 <th className="px-4 py-3"><SortHeader label="Nama Kegiatan" field="title" activeField={sortBy} sortOrder={sortOrder} onSort={handleSort} /></th>
                 <th className="px-4 py-3"><SortHeader label="Waktu Pelaksanaan" field="startDate" activeField={sortBy} sortOrder={sortOrder} onSort={handleSort} /></th>
                 <th className="px-4 py-3"><SortHeader label="Lokasi & Format" field="locationCity" activeField={sortBy} sortOrder={sortOrder} onSort={handleSort} /></th>
-                <th className="px-4 py-3 font-semibold">Counterpart</th>
                 <th className="px-4 py-3"><SortHeader label="Status" field="status" activeField={sortBy} sortOrder={sortOrder} onSort={handleSort} /></th>
                 <th className="px-4 py-3 font-semibold text-right">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {loading ? (
-                <tr><td colSpan={6} className="px-4 py-6 text-center text-slate-400">Memuat data kegiatan...</td></tr>
+                <tr><td colSpan={5} className="px-4 py-6 text-center text-slate-400">Memuat data kegiatan...</td></tr>
               ) : items.length === 0 ? (
-                <tr><td colSpan={6} className="p-6"><EmptyState title="Tidak ada kegiatan ditemukan" /></td></tr>
+                <tr><td colSpan={5} className="p-6"><EmptyState title="Tidak ada kegiatan ditemukan" /></td></tr>
               ) : (
                 items.map((act) => (
                   <tr key={act.id} className="hover:bg-slate-50">
@@ -199,9 +223,6 @@ function ActivitiesListContent() {
                     <td className="px-4 py-3 text-slate-600">
                       <p>{[act.locationCity, act.locationCountry?.name].filter(Boolean).join(', ') || '-'}</p>
                       <p className="text-[11px] text-slate-400">{EXECUTION_FORMAT_LABELS[act.executionFormat]}</p>
-                    </td>
-                    <td className="px-4 py-3 text-slate-600 max-w-xs">
-                      {act.counterparts.map((c) => `${c.counterpart.name} (${c.counterpart.country.iso2})`).join(', ') || '-'}
                     </td>
                     <td className="px-4 py-3">
                       <Badge className={ACTIVITY_STATUS_META[act.status].badgeClass}>

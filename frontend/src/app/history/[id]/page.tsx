@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
 import { Button } from '@/components/ui/Button';
+import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { Badge, Card, CardContent, CardHeader, Skeleton } from '@/components/ui/Primitives';
 import { FileUploadZone } from '@/components/ui/FileUploadZone';
 import { FilePreviewModal } from '@/components/ui/FilePreviewModal';
@@ -63,6 +64,13 @@ export default function HistoryDetailPage() {
   const [photoCaption, setPhotoCaption] = useState('');
 
   const [reviewNotes, setReviewNotes] = useState('');
+  const [savingReport, setSavingReport] = useState(false);
+  const [submittingReview, setSubmittingReview] = useState(false);
+  const [reviewingDecision, setReviewingDecision] = useState<'APPROVED' | 'REVISION_REQUIRED' | 'COMMENT' | null>(null);
+  const [uploadingDocs, setUploadingDocs] = useState(false);
+  const [uploadingPhotos, setUploadingPhotos] = useState(false);
+  const [markingCompleted, setMarkingCompleted] = useState(false);
+  const [exportingType, setExportingType] = useState<'pdf' | 'docx' | null>(null);
   const [previewTarget, setPreviewTarget] = useState<{
     bucket: 'report-doc' | 'documentation';
     file: FileRecord;
@@ -107,6 +115,7 @@ export default function HistoryDetailPage() {
       });
       return;
     }
+    setSavingReport(true);
     try {
       await apiFetch(`/history/${id}/report`, {
         method: 'PUT',
@@ -116,6 +125,8 @@ export default function HistoryDetailPage() {
       loadData();
     } catch (err: unknown) {
       showToast({ type: 'error', title: 'Gagal', message: err instanceof Error ? err.message : 'Gagal menyimpan laporan.' });
+    } finally {
+      setSavingReport(false);
     }
   };
 
@@ -133,13 +144,21 @@ export default function HistoryDetailPage() {
       });
       return;
     }
-    await apiFetch(`/history/${id}/report`, { method: 'PUT', body: JSON.stringify(reportForm) });
-    await apiFetch(`/history/${id}/report/submit`, { method: 'POST' });
-    showToast({ type: 'success', title: 'Diajukan', message: 'Laporan diajukan untuk review Kepala Bidang.' });
-    loadData();
+    setSubmittingReview(true);
+    try {
+      await apiFetch(`/history/${id}/report`, { method: 'PUT', body: JSON.stringify(reportForm) });
+      await apiFetch(`/history/${id}/report/submit`, { method: 'POST' });
+      showToast({ type: 'success', title: 'Diajukan', message: 'Laporan diajukan untuk review Kepala Bidang.' });
+      loadData();
+    } catch (err: unknown) {
+      showToast({ type: 'error', title: 'Gagal', message: err instanceof Error ? err.message : 'Gagal mengajukan review.' });
+    } finally {
+      setSubmittingReview(false);
+    }
   };
 
   const handleReviewAction = async (decision: 'APPROVED' | 'REVISION_REQUIRED' | 'COMMENT') => {
+    setReviewingDecision(decision);
     try {
       await apiFetch(`/history/${id}/review`, {
         method: 'POST',
@@ -150,34 +169,51 @@ export default function HistoryDetailPage() {
       loadData();
     } catch (err: unknown) {
       showToast({ type: 'error', title: 'Gagal', message: err instanceof Error ? err.message : 'Gagal mengirim review.' });
+    } finally {
+      setReviewingDecision(null);
     }
   };
 
   const handleUploadReportDocs = async () => {
     if (docFiles.length === 0) return;
-    const fd = new FormData();
-    fd.append('category', docCategory);
-    docFiles.forEach((f) => fd.append('files', f));
-    await apiFetch(`/history/${id}/report-documents`, { method: 'POST', body: fd });
-    showToast({ type: 'success', title: 'Berhasil', message: `${docFiles.length} dokumen laporan diunggah.` });
-    setDocFiles([]);
-    loadData();
+    setUploadingDocs(true);
+    try {
+      const fd = new FormData();
+      fd.append('category', docCategory);
+      docFiles.forEach((f) => fd.append('files', f));
+      await apiFetch(`/history/${id}/report-documents`, { method: 'POST', body: fd });
+      showToast({ type: 'success', title: 'Berhasil', message: `${docFiles.length} dokumen laporan diunggah.` });
+      setDocFiles([]);
+      loadData();
+    } catch (err: unknown) {
+      showToast({ type: 'error', title: 'Gagal Upload', message: err instanceof Error ? err.message : 'Gagal mengunggah dokumen laporan.' });
+    } finally {
+      setUploadingDocs(false);
+    }
   };
 
   const handleUploadPhotos = async () => {
     if (photoFiles.length === 0) return;
-    const fd = new FormData();
-    fd.append('category', photoCategory);
-    if (photoCaption) fd.append('caption', photoCaption);
-    photoFiles.forEach((f) => fd.append('files', f));
-    await apiFetch(`/history/${id}/documentation`, { method: 'POST', body: fd });
-    showToast({ type: 'success', title: 'Berhasil', message: `${photoFiles.length} foto dokumentasi diunggah.` });
-    setPhotoFiles([]);
-    setPhotoCaption('');
-    loadData();
+    setUploadingPhotos(true);
+    try {
+      const fd = new FormData();
+      fd.append('category', photoCategory);
+      if (photoCaption) fd.append('caption', photoCaption);
+      photoFiles.forEach((f) => fd.append('files', f));
+      await apiFetch(`/history/${id}/documentation`, { method: 'POST', body: fd });
+      showToast({ type: 'success', title: 'Berhasil', message: `${photoFiles.length} foto dokumentasi diunggah.` });
+      setPhotoFiles([]);
+      setPhotoCaption('');
+      loadData();
+    } catch (err: unknown) {
+      showToast({ type: 'error', title: 'Gagal Upload', message: err instanceof Error ? err.message : 'Gagal mengunggah foto dokumentasi.' });
+    } finally {
+      setUploadingPhotos(false);
+    }
   };
 
   const handleMarkCompleted = async () => {
+    setMarkingCompleted(true);
     try {
       await apiFetch(`/activities/${id}/status`, {
         method: 'PATCH',
@@ -195,6 +231,23 @@ export default function HistoryDetailPage() {
         title: 'Gagal',
         message: err instanceof Error ? err.message : 'Gagal mengubah status kegiatan.',
       });
+    } finally {
+      setMarkingCompleted(false);
+    }
+  };
+
+  const handleExport = async (type: 'pdf' | 'docx') => {
+    if (!activity) return;
+    setExportingType(type);
+    try {
+      await downloadAuthorizedFile(
+        `/history/${id}/export/${type}`,
+        `Laporan_${activity.title}.${type}`
+      );
+    } catch (err: unknown) {
+      showToast({ type: 'error', title: 'Gagal Export', message: err instanceof Error ? err.message : 'Gagal mengunduh laporan.' });
+    } finally {
+      setExportingType(null);
     }
   };
 
@@ -245,14 +298,18 @@ export default function HistoryDetailPage() {
             <Button
               variant="outline"
               size="sm"
-              onClick={() => downloadAuthorizedFile(`/history/${id}/export/pdf`, `Laporan_${activity.title}.pdf`)}
+              loading={exportingType === 'pdf'}
+              loadingText="Mengunduh PDF..."
+              onClick={() => handleExport('pdf')}
             >
               <FileDown className="h-3.5 w-3.5 text-red-700" /> Generate Laporan PDF
             </Button>
             <Button
               variant="outline"
               size="sm"
-              onClick={() => downloadAuthorizedFile(`/history/${id}/export/docx`, `Laporan_${activity.title}.docx`)}
+              loading={exportingType === 'docx'}
+              loadingText="Mengunduh DOCX..."
+              onClick={() => handleExport('docx')}
             >
               <FileDown className="h-3.5 w-3.5 text-blue-700" /> Generate Laporan DOCX
             </Button>
@@ -295,6 +352,8 @@ export default function HistoryDetailPage() {
                     size="sm"
                     variant="gold"
                     disabled={!prepProgress.isAllFulfilled}
+                    loading={markingCompleted}
+                    loadingText="Memperbarui..."
                     onClick={handleMarkCompleted}
                   >
                     <CheckCircle className="h-3.5 w-3.5" /> Ubah Status ke Terlaksana
@@ -384,11 +443,17 @@ export default function HistoryDetailPage() {
 
                   {isCompleted && hasPermission('report:write') && (
                     <div className="flex flex-wrap justify-end gap-2 pt-2">
-                      <Button type="submit" variant="secondary">
+                      <Button type="submit" variant="secondary" loading={savingReport} loadingText="Menyimpan...">
                         <Save className="h-3.5 w-3.5" /> Simpan Draft Laporan
                       </Button>
                       {hasPermission('report:submit') && (
-                        <Button type="button" variant="primary" onClick={handleSubmitReview}>
+                        <Button
+                          type="button"
+                          variant="primary"
+                          loading={submittingReview}
+                          loadingText="Mengajukan..."
+                          onClick={handleSubmitReview}
+                        >
                           <Send className="h-3.5 w-3.5" /> Ajukan Review Kabid
                         </Button>
                       )}
@@ -415,11 +480,21 @@ export default function HistoryDetailPage() {
                       <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-end">
                         <div className="w-full sm:w-64">
                           <label className="block text-xs font-semibold text-slate-700 mb-1">Jenis Dokumen Laporan</label>
-                          <select value={docCategory} onChange={(e) => setDocCategory(e.target.value)} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs">
-                            {REPORT_DOC_CATEGORIES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
-                          </select>
+                          <SearchableSelect
+                            value={docCategory}
+                            onChange={setDocCategory}
+                            placeholder="Pilih Jenis Dokumen"
+                            searchPlaceholder="Cari jenis dokumen..."
+                            options={REPORT_DOC_CATEGORIES}
+                          />
                         </div>
-                        <Button size="sm" disabled={docFiles.length === 0} onClick={handleUploadReportDocs}>
+                        <Button
+                          size="sm"
+                          disabled={docFiles.length === 0}
+                          loading={uploadingDocs}
+                          loadingText="Mengunggah..."
+                          onClick={handleUploadReportDocs}
+                        >
                           <Upload className="h-3.5 w-3.5" /> Unggah Dokumen ({docFiles.length})
                         </Button>
                       </div>
@@ -480,15 +555,25 @@ export default function HistoryDetailPage() {
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
                         <div>
                           <label className="block text-xs font-semibold text-slate-700 mb-1">Kategori Foto</label>
-                          <select value={photoCategory} onChange={(e) => setPhotoCategory(e.target.value)} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs">
-                            {PHOTO_CATEGORIES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
-                          </select>
+                          <SearchableSelect
+                            value={photoCategory}
+                            onChange={setPhotoCategory}
+                            placeholder="Pilih Kategori Foto"
+                            searchPlaceholder="Cari kategori foto..."
+                            options={PHOTO_CATEGORIES}
+                          />
                         </div>
                         <div>
                           <label className="block text-xs font-semibold text-slate-700 mb-1">Caption / Keterangan</label>
                           <input value={photoCaption} onChange={(e) => setPhotoCaption(e.target.value)} placeholder="Contoh: Foto bersama delegasi" className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs" />
                         </div>
-                        <Button size="sm" disabled={photoFiles.length === 0} onClick={handleUploadPhotos}>
+                        <Button
+                          size="sm"
+                          disabled={photoFiles.length === 0}
+                          loading={uploadingPhotos}
+                          loadingText="Mengunggah..."
+                          onClick={handleUploadPhotos}
+                        >
                           <Upload className="h-3.5 w-3.5" /> Unggah Foto ({photoFiles.length})
                         </Button>
                       </div>
@@ -560,6 +645,9 @@ export default function HistoryDetailPage() {
                         type="button"
                         variant="primary"
                         className="bg-[#16A34A] hover:bg-green-700"
+                        loading={reviewingDecision === 'APPROVED'}
+                        loadingText="Menyimpan..."
+                        disabled={reviewingDecision !== null && reviewingDecision !== 'APPROVED'}
                         onClick={() => handleReviewAction('APPROVED')}
                       >
                         <CheckCircle className="h-3.5 w-3.5" /> Setujui (Laporan Lengkap)
@@ -567,6 +655,9 @@ export default function HistoryDetailPage() {
                       <Button
                         type="button"
                         variant="danger"
+                        loading={reviewingDecision === 'REVISION_REQUIRED'}
+                        loadingText="Menyimpan..."
+                        disabled={reviewingDecision !== null && reviewingDecision !== 'REVISION_REQUIRED'}
                         onClick={() => handleReviewAction('REVISION_REQUIRED')}
                       >
                         <RotateCcw className="h-3.5 w-3.5" /> Kembalikan untuk Revisi
@@ -574,6 +665,9 @@ export default function HistoryDetailPage() {
                       <Button
                         type="button"
                         variant="outline"
+                        loading={reviewingDecision === 'COMMENT'}
+                        loadingText="Menyimpan..."
+                        disabled={reviewingDecision !== null && reviewingDecision !== 'COMMENT'}
                         onClick={() => handleReviewAction('COMMENT')}
                       >
                         <MessageSquare className="h-3.5 w-3.5" /> Tambah Catatan Review

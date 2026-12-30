@@ -201,12 +201,13 @@ export function PrepTodoListEditor({
                               type="button"
                               variant="outline"
                               size="sm"
-                              disabled={isUploading}
+                              loading={isUploading}
+                              loadingText="Mengunggah..."
                               onClick={() => fileInputsRef.current[item.id]?.click()}
                               className="w-full sm:w-auto shrink-0 whitespace-nowrap"
                             >
                               <Upload className="h-3.5 w-3.5" />
-                              {isUploading ? 'Mengunggah...' : 'Upload Dokumen'}
+                              Upload Dokumen
                             </Button>
                           </>
                         )}

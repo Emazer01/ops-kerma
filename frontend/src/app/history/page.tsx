@@ -6,6 +6,7 @@ import { Search, Eye, History as HistoryIcon } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
 import { Button } from '@/components/ui/Button';
 import { Badge, Card, EmptyState } from '@/components/ui/Primitives';
+import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { Pagination } from '@/components/ui/Pagination';
 import { SortHeader } from '@/components/ui/SortHeader';
 import { apiFetch } from '@/lib/api';
@@ -93,18 +94,36 @@ export default function HistoryListPage() {
               className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-3 text-xs"
             />
           </div>
-          <select value={reportStatus} onChange={(e) => { setReportStatus(e.target.value); setPage(1); }} className="rounded-lg border border-slate-300 px-3 py-2 text-xs">
-            <option value="">Semua Status Laporan</option>
-            {Object.entries(REPORT_STATUS_META).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
-          </select>
-          <select value={activityTypeId} onChange={(e) => { setActivityTypeId(e.target.value); setPage(1); }} className="rounded-lg border border-slate-300 px-3 py-2 text-xs">
-            <option value="">Semua Jenis Kegiatan</option>
-            {types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-          </select>
-          <select value={countryId} onChange={(e) => { setCountryId(e.target.value); setPage(1); }} className="rounded-lg border border-slate-300 px-3 py-2 text-xs">
-            <option value="">Semua Negara</option>
-            {countries.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
+          <SearchableSelect
+            value={reportStatus}
+            onChange={(v) => { setReportStatus(v); setPage(1); }}
+            placeholder="Semua Status Laporan"
+            searchPlaceholder="Cari status laporan..."
+            options={[
+              { value: '', label: 'Semua Status Laporan' },
+              ...Object.entries(REPORT_STATUS_META).map(([k, v]) => ({ value: k, label: v.label })),
+            ]}
+          />
+          <SearchableSelect
+            value={activityTypeId}
+            onChange={(v) => { setActivityTypeId(v); setPage(1); }}
+            placeholder="Semua Jenis Kegiatan"
+            searchPlaceholder="Cari jenis kegiatan..."
+            options={[
+              { value: '', label: 'Semua Jenis Kegiatan' },
+              ...types.map((t) => ({ value: t.id, label: t.name })),
+            ]}
+          />
+          <SearchableSelect
+            value={countryId}
+            onChange={(v) => { setCountryId(v); setPage(1); }}
+            placeholder="Semua Negara"
+            searchPlaceholder="Cari negara..."
+            options={[
+              { value: '', label: 'Semua Negara' },
+              ...countries.map((c) => ({ value: c.id, label: c.name })),
+            ]}
+          />
         </Card>
 
         <Card>
@@ -115,7 +134,6 @@ export default function HistoryListPage() {
                   <th className="px-4 py-3"><SortHeader label="Nama & Jenis Kegiatan" field="title" activeField={sortBy} sortOrder={sortOrder} onSort={handleSort} /></th>
                   <th className="px-4 py-3"><SortHeader label="Tanggal" field="startDate" activeField={sortBy} sortOrder={sortOrder} onSort={handleSort} /></th>
                   <th className="px-4 py-3 font-semibold">Tempat / Negara</th>
-                  <th className="px-4 py-3 font-semibold">Counterpart</th>
                   <th className="px-4 py-3"><SortHeader label="Status Kegiatan" field="status" activeField={sortBy} sortOrder={sortOrder} onSort={handleSort} /></th>
                   <th className="px-4 py-3 font-semibold">Status Pelaporan</th>
                   <th className="px-4 py-3 font-semibold text-right">Aksi</th>
@@ -123,9 +141,9 @@ export default function HistoryListPage() {
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {loading ? (
-                  <tr><td colSpan={7} className="px-4 py-6 text-center text-slate-400">Memuat history...</td></tr>
+                  <tr><td colSpan={6} className="px-4 py-6 text-center text-slate-400">Memuat history...</td></tr>
                 ) : items.length === 0 ? (
-                  <tr><td colSpan={7} className="p-6"><EmptyState icon={<HistoryIcon className="h-8 w-8" />} title="Belum ada kegiatan yang berlangsung atau selesai" /></td></tr>
+                  <tr><td colSpan={6} className="p-6"><EmptyState icon={<HistoryIcon className="h-8 w-8" />} title="Belum ada kegiatan yang berlangsung atau selesai" /></td></tr>
                 ) : (
                   items.map((act) => {
                     const repStatus: ReportStatus = act.report?.reportStatus || 'BELUM_DILAPORKAN';
@@ -139,7 +157,6 @@ export default function HistoryListPage() {
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap text-slate-700">{formatDateId(act.startDate)}</td>
                         <td className="px-4 py-3 text-slate-600">{[act.locationCity, act.locationCountry?.name].filter(Boolean).join(', ') || '-'}</td>
-                        <td className="px-4 py-3 text-slate-600 max-w-xs">{act.counterparts.map((c) => c.counterpart.name).join(', ') || '-'}</td>
                         <td className="px-4 py-3">
                           <Badge className={ACTIVITY_STATUS_META[act.status].badgeClass}>{ACTIVITY_STATUS_META[act.status].label}</Badge>
                         </td>

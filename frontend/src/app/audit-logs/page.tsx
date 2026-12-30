@@ -5,6 +5,7 @@ import { Search, ShieldAlert } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
 import { Badge, Card } from '@/components/ui/Primitives';
 import { Pagination } from '@/components/ui/Pagination';
+import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { apiFetch } from '@/lib/api';
 import { PaginationMeta } from '@/lib/types';
 import { formatDateTimeId } from '@/lib/utils';
@@ -67,21 +68,24 @@ export default function AuditLogsPage() {
               className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-3 text-xs"
             />
           </div>
-          <select
+          <SearchableSelect
             value={action}
-            onChange={(e) => { setAction(e.target.value); setPage(1); }}
-            className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
-          >
-            <option value="">Semua Aksi</option>
-            <option value="LOGIN">LOGIN</option>
-            <option value="CREATE">CREATE</option>
-            <option value="UPDATE">UPDATE</option>
-            <option value="DELETE">DELETE</option>
-            <option value="DOWNLOAD">DOWNLOAD</option>
-            <option value="PREVIEW">PREVIEW</option>
-            <option value="REVIEW">REVIEW</option>
-            <option value="EXPORT">EXPORT</option>
-          </select>
+            onChange={(v) => { setAction(v); setPage(1); }}
+            placeholder="Semua Aksi"
+            searchPlaceholder="Cari aksi..."
+            className="sm:w-48"
+            options={[
+              { value: '', label: 'Semua Aksi' },
+              { value: 'LOGIN', label: 'LOGIN' },
+              { value: 'CREATE', label: 'CREATE' },
+              { value: 'UPDATE', label: 'UPDATE' },
+              { value: 'DELETE', label: 'DELETE' },
+              { value: 'DOWNLOAD', label: 'DOWNLOAD' },
+              { value: 'PREVIEW', label: 'PREVIEW' },
+              { value: 'REVIEW', label: 'REVIEW' },
+              { value: 'EXPORT', label: 'EXPORT' },
+            ]}
+          />
         </Card>
 
         <Card>

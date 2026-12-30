@@ -73,3 +73,31 @@ export const uploadImages = multer({
     cb(null, true);
   },
 });
+
+const ALLOWED_EXCEL_EXTS = new Set(['.xlsx']);
+const ALLOWED_EXCEL_MIMES = new Set([
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/octet-stream',
+]);
+
+export const uploadExcel = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: maxBytes,
+    files: 1,
+  },
+  fileFilter: (_req, file, cb) => {
+    const ext = path.extname(file.originalname).toLowerCase();
+    if (!ALLOWED_EXCEL_EXTS.has(ext) || !ALLOWED_EXCEL_MIMES.has(file.mimetype)) {
+      cb(
+        new AppError(
+          400,
+          `File "${file.originalname}" harus berupa file Excel (.xlsx).`,
+          'INVALID_EXCEL_TYPE'
+        )
+      );
+      return;
+    }
+    cb(null, true);
+  },
+});

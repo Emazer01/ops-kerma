@@ -1,9 +1,11 @@
 import { Router, Request, Response, NextFunction } from 'express';
+import ExcelJS from 'exceljs';
 import { z } from 'zod';
 import { prisma } from '../../config/prisma';
 import { authenticate } from '../../middleware/auth';
 import { requirePermission } from '../../middleware/rbac';
 import { validateBody } from '../../middleware/validate';
+import { uploadExcel } from '../../middleware/upload';
 import { AppError } from '../../middleware/errorHandler';
 import { recordAudit } from '../../services/audit.service';
 
@@ -148,6 +150,340 @@ router.get('/personnel', requirePermission('master:read'), async (req: Request, 
     next(err);
   }
 });
+
+function cellToString(val: ExcelJS.CellValue): string {
+  if (val === null || val === undefined) return '';
+  if (typeof val === 'string') return val.trim();
+  if (typeof val === 'number' || typeof val === 'boolean') return String(val).trim();
+  if (val instanceof Date) return val.toISOString().split('T')[0];
+  if (typeof val === 'object') {
+    if ('richText' in val && Array.isArray(val.richText)) {
+      return val.richText.map((r) => r.text).join('').trim();
+    }
+    if ('text' in val && typeof val.text === 'string') return val.text.trim();
+    if ('result' in val && val.result !== undefined && val.result !== null) {
+      return String(val.result).trim();
+    }
+  }
+  return String(val).trim();
+}
+
+function normalizeHeader(raw: string): string {
+  return raw.toLowerCase().replace(/\*/g, '').replace(/\s+/g, ' ').trim();
+}
+
+function parseActiveStatus(raw: string): boolean {
+  const v = raw.trim().toLowerCase();
+  if (!v) return true;
+  if (['nonaktif', 'tidak aktif', 'tidak', 'no', 'false', '0'].includes(v)) return false;
+  return true;
+}
+
+router.get(
+  '/personnel/template',
+  requirePermission('master:read'),
+  async (_req: Request, res: Response, next: NextFunction) => {
+    try {
+      const wb = new ExcelJS.Workbook();
+      wb.creator = 'OPERASIONAL KERMA';
+      wb.created = new Date();
+
+      const sheet = wb.addWorksheet('Data Personel');
+      sheet.columns = [
+        { header: 'Nama Lengkap *', key: 'fullName', width: 32 },
+        { header: 'NIP / NRP *', key: 'nip', width: 24 },
+        { header: 'Pangkat *', key: 'rank', width: 20 },
+        { header: 'Jabatan *', key: 'position', width: 28 },
+        { header: 'Bidang *', key: 'bidang', width: 28 },
+        { header: 'Satuan / Pus *', key: 'unit', width: 26 },
+        { header: 'Status Aktif', key: 'isActive', width: 16 },
+      ];
+
+      // Style header row
+      const headerRow = sheet.getRow(1);
+      headerRow.height = 24;
+      headerRow.eachCell((cell) => {
+        cell.font = { bold: true, color: { argb: 'FFFFFFFF' }, size: 11 };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF14243A' } };
+        cell.alignment = { vertical: 'middle', horizontal: 'center' };
+        cell.border = {
+          top: { style: 'thin', color: { argb: 'FFC5A45B' } },
+          bottom: { style: 'medium', color: { argb: 'FFC5A45B' } },
+        };
+      });
+
+      // Format NIP column as text so 18-digit NIPs are not converted to scientific notation
+      sheet.getColumn('nip').numFmt = '@';
+
+      // Example row (user should overwrite/delete before uploading real data)
+      const sampleRow = sheet.addRow({
+        fullName: 'Contoh: Mayor Laut (P) Budi Santoso',
+        nip: '198607152010121004',
+        rank: 'Mayor',
+        position: 'Perwira Staf Operasional',
+        bidang: 'Bidang Kerja Sama Luar Negeri',
+        unit: 'Puskerma',
+        isActive: 'Aktif',
+      });
+      sampleRow.eachCell((cell) => {
+        cell.font = { italic: true, color: { argb: 'FF64748B' } };
+      });
+
+      // Sheet 2: Panduan Pengisian
+      const guide = wb.addWorksheet('Panduan Pengisian');
+      guide.columns = [
+        { header: 'Kolom / Aturan', key: 'item', width: 28 },
+        { header: 'Keterangan', key: 'desc', width: 72 },
+      ];
+      const guideHeader = guide.getRow(1);
+      guideHeader.height = 22;
+      guideHeader.eachCell((cell) => {
+        cell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1D3557' } };
+        cell.alignment = { vertical: 'middle' };
+      });
+
+      const guideRows = [
+        { item: 'Sheet yang Dibaca', desc: 'Sistem membaca data dari sheet pertama ("Data Personel") mulai dari baris ke-2.' },
+        { item: 'Baris Contoh', desc: 'Hapus atau timpa baris ke-2 ("Contoh: ...") sebelum mengunggah data personel asli.' },
+        { item: 'Nama Lengkap *', desc: 'Wajib diisi (minimal 2 karakter). Sertakan gelar/pangkat jika biasa ditulis pada nama lengkap.' },
+        { item: 'NIP / NRP *', desc: 'Wajib diisi dan harus unik. Gunakan format Teks agar angka panjang tidak berubah menjadi format eksponensial (E+17).' },
+        { item: 'Pangkat *', desc: 'Wajib diisi (contoh: Kolonel, Letnan Kolonel, Mayor, Kapten, Pembina).' },
+        { item: 'Jabatan *', desc: 'Wajib diisi (contoh: Kepala Bidang Kerma, Perwira Staf Operasional).' },
+        { item: 'Bidang *', desc: 'Wajib diisi (contoh: Bidang Kerja Sama Luar Negeri).' },
+        { item: 'Satuan / Pus *', desc: 'Wajib diisi (contoh: Puskerma, Satintel).' },
+        { item: 'Status Aktif (Opsional)', desc: 'Isi "Aktif" atau "Nonaktif". Jika dikosongkan, otomatis bernilai "Aktif".' },
+        { item: 'Penanganan Duplikat', desc: 'Baris dengan NIP/NRP yang sudah terdaftar di sistem atau duplikat di dalam file akan dilewati dan dilaporkan pada ringkasan hasil import.' },
+      ];
+      guideRows.forEach((r) => guide.addRow(r));
+      guide.eachRow((row, idx) => {
+        if (idx > 1) {
+          row.getCell(1).font = { bold: true };
+          row.alignment = { vertical: 'top', wrapText: true };
+        }
+      });
+
+      res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      res.setHeader('Content-Disposition', 'attachment; filename="Template_Import_Personel.xlsx"');
+      await wb.xlsx.write(res);
+      res.end();
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+router.post(
+  '/personnel/bulk-import',
+  requirePermission('master:write'),
+  uploadExcel.single('file'),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const file = req.file;
+      if (!file) {
+        throw new AppError(400, 'Pilih file Excel (.xlsx) untuk diimpor.', 'NO_FILE');
+      }
+
+      const wb = new ExcelJS.Workbook();
+      await wb.xlsx.load(file.buffer as unknown as Parameters<typeof wb.xlsx.load>[0]);
+      const sheet = wb.getWorksheet('Data Personel') || wb.worksheets[0];
+      if (!sheet) {
+        throw new AppError(400, 'File Excel tidak memiliki worksheet yang valid.', 'INVALID_WORKBOOK');
+      }
+
+      // Map headers from row 1
+      const headerRow = sheet.getRow(1);
+      const colIndex: Record<string, number> = {};
+      headerRow.eachCell((cell, colNum) => {
+        const key = normalizeHeader(cellToString(cell.value));
+        if (['nama lengkap', 'nama', 'full name', 'fullname'].includes(key)) colIndex.fullName = colNum;
+        else if (['nip', 'nrp', 'nip / nrp', 'nip/nrp', 'nip / identitas internal', 'identitas internal'].includes(key)) colIndex.nip = colNum;
+        else if (['pangkat', 'rank'].includes(key)) colIndex.rank = colNum;
+        else if (['jabatan', 'position'].includes(key)) colIndex.position = colNum;
+        else if (['bidang'].includes(key)) colIndex.bidang = colNum;
+        else if (['satuan / pus', 'satuan/pus', 'satuan', 'pus', 'unit'].includes(key)) colIndex.unit = colNum;
+        else if (['status aktif', 'status', 'is active'].includes(key)) colIndex.isActive = colNum;
+      });
+
+      const requiredHeaders = ['fullName', 'nip', 'rank', 'position', 'bidang', 'unit'];
+      const missingHeaders = requiredHeaders.filter((h) => !colIndex[h]);
+      if (missingHeaders.length > 0) {
+        throw new AppError(
+          400,
+          'Format kolom header tidak sesuai template. Pastikan menggunakan template resmi (Nama Lengkap, NIP / NRP, Pangkat, Jabatan, Bidang, Satuan / Pus).',
+          'INVALID_HEADERS'
+        );
+      }
+
+      interface ParsedRow {
+        rowNumber: number;
+        fullName: string;
+        nip: string;
+        rank: string;
+        position: string;
+        bidang: string;
+        unit: string;
+        isActive: boolean;
+      }
+
+      const parsedRows: ParsedRow[] = [];
+      const errors: Array<{ row: number; fullName: string; nip: string; reason: string }> = [];
+      const seenNips = new Set<string>();
+      let totalRows = 0;
+
+      sheet.eachRow((row, rowNumber) => {
+        if (rowNumber === 1) return;
+        const fullName = cellToString(row.getCell(colIndex.fullName).value);
+        const nip = cellToString(row.getCell(colIndex.nip).value);
+        const rank = cellToString(row.getCell(colIndex.rank).value);
+        const position = cellToString(row.getCell(colIndex.position).value);
+        const bidang = cellToString(row.getCell(colIndex.bidang).value);
+        const unit = cellToString(row.getCell(colIndex.unit).value);
+        const isActiveRaw = colIndex.isActive ? cellToString(row.getCell(colIndex.isActive).value) : '';
+
+        // Skip completely empty rows
+        if (!fullName && !nip && !rank && !position && !bidang && !unit) return;
+
+        totalRows += 1;
+        const missingFields: string[] = [];
+        if (fullName.length < 2) missingFields.push('Nama Lengkap');
+        if (!nip) missingFields.push('NIP / NRP');
+        if (!rank) missingFields.push('Pangkat');
+        if (!position) missingFields.push('Jabatan');
+        if (!bidang) missingFields.push('Bidang');
+        if (!unit) missingFields.push('Satuan / Pus');
+
+        if (missingFields.length > 0) {
+          errors.push({
+            row: rowNumber,
+            fullName: fullName || '-',
+            nip: nip || '-',
+            reason: `Kolom wajib belum lengkap: ${missingFields.join(', ')}.`,
+          });
+          return;
+        }
+
+        const nipKey = nip.toLowerCase();
+        if (seenNips.has(nipKey)) {
+          errors.push({
+            row: rowNumber,
+            fullName,
+            nip,
+            reason: 'Duplikat NIP / NRP di dalam file Excel.',
+          });
+          return;
+        }
+        seenNips.add(nipKey);
+
+        parsedRows.push({
+          rowNumber,
+          fullName,
+          nip,
+          rank,
+          position,
+          bidang,
+          unit,
+          isActive: parseActiveStatus(isActiveRaw),
+        });
+      });
+
+      if (totalRows === 0) {
+        throw new AppError(400, 'Tidak ditemukan baris data personel di file Excel.', 'EMPTY_FILE');
+      }
+
+      // Check existing NIPs in database
+      const candidateNips = parsedRows.map((r) => r.nip);
+      const existingRecords = candidateNips.length
+        ? await prisma.personnel.findMany({
+            where: { nip: { in: candidateNips } },
+            select: { id: true, nip: true, deletedAt: true },
+          })
+        : [];
+
+      const existingByNip = new Map(existingRecords.map((e) => [(e.nip || '').toLowerCase(), e]));
+      const toCreate: Array<{
+        fullName: string;
+        nip: string;
+        rank: string;
+        position: string;
+        bidang: string;
+        unit: string;
+        isActive: boolean;
+      }> = [];
+      const toRestore: Array<{ id: string; data: ParsedRow }> = [];
+
+      for (const item of parsedRows) {
+        const existing = existingByNip.get(item.nip.toLowerCase());
+        if (existing) {
+          if (existing.deletedAt) {
+            toRestore.push({ id: existing.id, data: item });
+          } else {
+            errors.push({
+              row: item.rowNumber,
+              fullName: item.fullName,
+              nip: item.nip,
+              reason: 'NIP / NRP sudah terdaftar di database.',
+            });
+          }
+        } else {
+          toCreate.push({
+            fullName: item.fullName,
+            nip: item.nip,
+            rank: item.rank,
+            position: item.position,
+            bidang: item.bidang,
+            unit: item.unit,
+            isActive: item.isActive,
+          });
+        }
+      }
+
+      let inserted = 0;
+      if (toCreate.length > 0) {
+        const createdRes = await prisma.personnel.createMany({
+          data: toCreate,
+          skipDuplicates: true,
+        });
+        inserted += createdRes.count;
+      }
+
+      for (const r of toRestore) {
+        await prisma.personnel.update({
+          where: { id: r.id },
+          data: {
+            fullName: r.data.fullName,
+            rank: r.data.rank,
+            position: r.data.position,
+            bidang: r.data.bidang,
+            unit: r.data.unit,
+            isActive: r.data.isActive,
+            deletedAt: null,
+          },
+        });
+        inserted += 1;
+      }
+
+      await recordAudit({
+        action: 'CREATE',
+        entity: 'PersonnelBulkImport',
+        details: { totalRows, inserted, skipped: errors.length, fileName: file.originalname },
+        req,
+      });
+
+      res.status(201).json({
+        success: true,
+        data: {
+          totalRows,
+          inserted,
+          skipped: errors.length,
+          errors,
+        },
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
 
 router.post(
   '/personnel',

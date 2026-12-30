@@ -1,15 +1,23 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { Plus, Pencil, Trash2, Search, Users } from 'lucide-react';
+import { Plus, Pencil, Trash2, Search, Users, FileSpreadsheet, Download, Upload, CheckCircle2, AlertCircle } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
 import { Button } from '@/components/ui/Button';
 import { Badge, Card, EmptyState } from '@/components/ui/Primitives';
 import { ConfirmDialog, Modal } from '@/components/ui/Modal';
+import { FileUploadZone } from '@/components/ui/FileUploadZone';
 import { useToast } from '@/components/ui/ToastProvider';
 import { useAuth } from '@/context/AuthContext';
-import { apiFetch } from '@/lib/api';
+import { apiFetch, downloadAuthorizedFile } from '@/lib/api';
 import { Personnel } from '@/lib/types';
+
+interface BulkImportResult {
+  totalRows: number;
+  inserted: number;
+  skipped: number;
+  errors: Array<{ row: number; fullName: string; nip: string; reason: string }>;
+}
 
 export default function MasterPersonnelPage() {
   const { hasPermission } = useAuth();
@@ -22,6 +30,14 @@ export default function MasterPersonnelPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Personnel | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Personnel | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [bulkFiles, setBulkFiles] = useState<File[]>([]);
+  const [downloadingTemplate, setDownloadingTemplate] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [bulkResult, setBulkResult] = useState<BulkImportResult | null>(null);
 
   const [form, setForm] = useState({
     fullName: '',
@@ -86,6 +102,7 @@ export default function MasterPersonnelPage() {
       });
       return;
     }
+    setSaving(true);
     try {
       if (editing) {
         await apiFetch(`/master/personnel/${editing.id}`, { method: 'PUT', body: JSON.stringify(form) });
@@ -98,11 +115,14 @@ export default function MasterPersonnelPage() {
       loadData();
     } catch (err: unknown) {
       showToast({ type: 'error', title: 'Gagal', message: err instanceof Error ? err.message : 'Gagal menyimpan.' });
+    } finally {
+      setSaving(false);
     }
   };
 
   const handleDelete = async () => {
     if (!deleteTarget) return;
+    setDeleting(true);
     try {
       await apiFetch(`/master/personnel/${deleteTarget.id}`, { method: 'DELETE' });
       showToast({ type: 'success', title: 'Dihapus', message: 'Data personel dihapus.' });
@@ -110,6 +130,61 @@ export default function MasterPersonnelPage() {
       loadData();
     } catch (err: unknown) {
       showToast({ type: 'error', title: 'Gagal', message: err instanceof Error ? err.message : 'Gagal menghapus.' });
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const openBulkModal = () => {
+    setBulkFiles([]);
+    setBulkResult(null);
+    setBulkOpen(true);
+  };
+
+  const handleDownloadTemplate = async () => {
+    setDownloadingTemplate(true);
+    try {
+      await downloadAuthorizedFile('/master/personnel/template', 'Template_Import_Personel.xlsx');
+    } catch (err: unknown) {
+      showToast({
+        type: 'error',
+        title: 'Gagal Mengunduh',
+        message: err instanceof Error ? err.message : 'Gagal mengunduh template Excel.',
+      });
+    } finally {
+      setDownloadingTemplate(false);
+    }
+  };
+
+  const handleBulkImport = async () => {
+    if (bulkFiles.length === 0) return;
+    setImporting(true);
+    setBulkResult(null);
+    try {
+      const fd = new FormData();
+      fd.append('file', bulkFiles[0]);
+      const res = await apiFetch<{ success: boolean; data: BulkImportResult }>('/master/personnel/bulk-import', {
+        method: 'POST',
+        body: fd,
+      });
+      setBulkResult(res.data);
+      setBulkFiles([]);
+      showToast({
+        type: res.data.inserted > 0 ? 'success' : 'error',
+        title: 'Proses Import Selesai',
+        message: `${res.data.inserted} personel ditambahkan, ${res.data.skipped} baris dilewati.`,
+      });
+      if (res.data.inserted > 0) {
+        loadData();
+      }
+    } catch (err: unknown) {
+      showToast({
+        type: 'error',
+        title: 'Gagal Import',
+        message: err instanceof Error ? err.message : 'Gagal mengimpor file Excel.',
+      });
+    } finally {
+      setImporting(false);
     }
   };
 
@@ -122,9 +197,14 @@ export default function MasterPersonnelPage() {
             <p className="text-xs text-slate-500">Daftar personel internal yang dapat ditugaskan pada kegiatan kerja sama maupun akun pengguna.</p>
           </div>
           {canWrite && (
-            <Button onClick={openCreate}>
-              <Plus className="h-4 w-4" /> Tambah Personel
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" onClick={openBulkModal}>
+                <FileSpreadsheet className="h-4 w-4 text-green-700" /> Import Excel (Bulk)
+              </Button>
+              <Button onClick={openCreate}>
+                <Plus className="h-4 w-4" /> Tambah Personel
+              </Button>
+            </div>
           )}
         </div>
 
@@ -227,10 +307,132 @@ export default function MasterPersonnelPage() {
             Status Aktif
           </label>
           <div className="flex justify-end gap-2 pt-2">
-            <Button type="button" variant="outline" onClick={() => setModalOpen(false)}>Batal</Button>
-            <Button type="submit">Simpan</Button>
+            <Button type="button" variant="outline" onClick={() => setModalOpen(false)} disabled={saving}>Batal</Button>
+            <Button type="submit" loading={saving} loadingText="Menyimpan...">Simpan</Button>
           </div>
         </form>
+      </Modal>
+
+      <Modal
+        open={bulkOpen}
+        onClose={() => setBulkOpen(false)}
+        title="Import Data Personel (Bulk Excel)"
+        subtitle="Tambahkan banyak data personel sekaligus menggunakan file Excel (.xlsx)."
+        maxWidth="max-w-2xl"
+      >
+        <div className="space-y-4 text-xs">
+          {/* Panduan Pengisian */}
+          <div className="rounded-xl border border-blue-200 bg-blue-50/70 p-4 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-bold text-[#14243A] text-xs">Panduan Import Data Personel</h3>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                loading={downloadingTemplate}
+                loadingText="Mengunduh..."
+                onClick={handleDownloadTemplate}
+              >
+                <Download className="h-3.5 w-3.5 text-green-700" /> Download Template Excel (.xlsx)
+              </Button>
+            </div>
+            <ol className="list-decimal pl-4 space-y-1 text-slate-700 leading-relaxed">
+              <li>
+                Unduh file template resmi menggunakan tombol <strong>Download Template Excel (.xlsx)</strong> di atas (sudah berisi sheet <code>Data Personel</code> dan <code>Panduan Pengisian</code>).
+              </li>
+              <li>
+                Isi data pada sheet <strong>Data Personel</strong> mulai dari baris ke-2 dan <strong>hapus baris contoh</strong> terlebih dahulu.
+              </li>
+              <li>
+                Kolom wajib diisi: <strong>Nama Lengkap</strong>, <strong>NIP / NRP</strong> (unik &amp; format teks), <strong>Pangkat</strong>, <strong>Jabatan</strong>, <strong>Bidang</strong>, dan <strong>Satuan / Pus</strong>.
+              </li>
+              <li>
+                Kolom <strong>Status Aktif</strong> bersifat opsional (isi <code>Aktif</code> atau <code>Nonaktif</code>; kosong = otomatis <code>Aktif</code>). Baris duplikat atau belum lengkap akan dilewati otomatis tanpa menggagalkan baris valid lainnya.
+              </li>
+            </ol>
+          </div>
+
+          {/* Upload File Zone */}
+          <div className="space-y-1.5">
+            <label className="block font-semibold text-slate-700">Unggah File Excel (.xlsx)</label>
+            <FileUploadZone
+              files={bulkFiles}
+              onFilesChange={(next) => setBulkFiles(next.slice(-1))}
+              accept=".xlsx"
+              label="Pilih atau seret file Excel (.xlsx) ke sini"
+              hint="Hanya mendukung format .xlsx sesuai template resmi."
+            />
+          </div>
+
+          {/* Result Summary */}
+          {bulkResult && (
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3">
+              <div className="flex items-center gap-2 font-bold text-[#14243A]">
+                {bulkResult.skipped === 0 ? (
+                  <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                ) : (
+                  <AlertCircle className="h-4 w-4 text-amber-600" />
+                )}
+                <span>Ringkasan Hasil Import</span>
+              </div>
+              <div className="grid grid-cols-3 gap-2 text-center">
+                <div className="rounded-lg border border-slate-200 bg-white p-2">
+                  <p className="text-[11px] text-slate-500">Total Baris</p>
+                  <p className="text-base font-bold text-[#14243A]">{bulkResult.totalRows}</p>
+                </div>
+                <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-2">
+                  <p className="text-[11px] text-emerald-700">Berhasil</p>
+                  <p className="text-base font-bold text-emerald-800">{bulkResult.inserted}</p>
+                </div>
+                <div className="rounded-lg border border-amber-200 bg-amber-50 p-2">
+                  <p className="text-[11px] text-amber-700">Dilewati</p>
+                  <p className="text-base font-bold text-amber-800">{bulkResult.skipped}</p>
+                </div>
+              </div>
+
+              {bulkResult.errors.length > 0 && (
+                <div className="max-h-44 overflow-y-auto rounded-lg border border-red-200 bg-white">
+                  <table className="w-full text-left text-[11px]">
+                    <thead className="bg-red-50 text-red-900 border-b border-red-200">
+                      <tr>
+                        <th className="px-2.5 py-1.5 font-semibold">Baris</th>
+                        <th className="px-2.5 py-1.5 font-semibold">Nama / NIP</th>
+                        <th className="px-2.5 py-1.5 font-semibold">Keterangan</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {bulkResult.errors.map((err, idx) => (
+                        <tr key={`${err.row}-${idx}`}>
+                          <td className="px-2.5 py-1.5 font-mono font-semibold text-slate-700">{err.row}</td>
+                          <td className="px-2.5 py-1.5">
+                            <p className="font-medium text-[#14243A]">{err.fullName}</p>
+                            <p className="text-[10px] text-slate-500">{err.nip}</p>
+                          </td>
+                          <td className="px-2.5 py-1.5 text-red-700">{err.reason}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="outline" onClick={() => setBulkOpen(false)} disabled={importing}>
+              Tutup
+            </Button>
+            <Button
+              type="button"
+              disabled={bulkFiles.length === 0}
+              loading={importing}
+              loadingText="Mengimpor data..."
+              onClick={handleBulkImport}
+            >
+              <Upload className="h-3.5 w-3.5" /> Mulai Import
+            </Button>
+          </div>
+        </div>
       </Modal>
 
       <ConfirmDialog
@@ -240,6 +442,7 @@ export default function MasterPersonnelPage() {
         title="Hapus Data Personel"
         description={`Yakin ingin menghapus personel "${deleteTarget?.fullName}"?`}
         confirmText="Hapus"
+        loading={deleting}
       />
     </AppShell>
   );

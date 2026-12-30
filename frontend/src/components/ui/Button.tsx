@@ -1,16 +1,22 @@
 'use client';
 
 import React from 'react';
+import { Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: 'primary' | 'secondary' | 'outline' | 'danger' | 'ghost' | 'gold';
   size?: 'sm' | 'md' | 'lg';
+  loading?: boolean;
+  loadingText?: string;
 }
 
 export function Button({
   variant = 'primary',
   size = 'md',
+  loading = false,
+  loadingText,
+  disabled,
   className,
   children,
   ...props
@@ -32,6 +38,8 @@ export function Button({
 
   return (
     <button
+      disabled={disabled || loading}
+      aria-busy={loading || undefined}
       className={cn(
         'inline-flex items-center justify-center gap-2 rounded-lg border font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-[#1D3557]/30 disabled:opacity-50 disabled:cursor-not-allowed',
         variants[variant],
@@ -40,7 +48,8 @@ export function Button({
       )}
       {...props}
     >
-      {children}
+      {loading && <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />}
+      {loading && loadingText ? loadingText : children}
     </button>
   );
 }

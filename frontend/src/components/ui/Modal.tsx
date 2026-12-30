@@ -122,8 +122,8 @@ export function ConfirmDialog({
         <Button variant="outline" autoFocus onClick={onClose} disabled={loading}>
           Batal
         </Button>
-        <Button variant={variant} onClick={onConfirm} disabled={loading}>
-          {loading ? 'Memproses...' : confirmText}
+        <Button variant={variant} onClick={onConfirm} loading={loading} loadingText="Memproses...">
+          {confirmText}
         </Button>
       </div>
     </Modal>
