@@ -224,6 +224,17 @@ router.get('/calendar', requirePermission('activity:read'), async (req: Request,
       orderBy: { startDate: 'asc' },
     });
 
+    const statusColors: Record<ActivityStatus, string> = {
+      DRAFT: '#64748B',
+      PLANNED: '#2563EB',
+      PREPARATION: '#B45309',
+      READY: '#059669',
+      ON_GOING: '#CA8A04',
+      COMPLETED: '#16A34A',
+      POSTPONED: '#EA580C',
+      CANCELLED: '#DC2626',
+    };
+
     const events = activities.map((act) => {
       const startIso = act.startDate.toISOString().split('T')[0];
       const endDateObj = new Date(act.endDate);
@@ -236,6 +247,7 @@ router.get('/calendar', requirePermission('activity:read'), async (req: Request,
       const end = hasTime
         ? `${act.endDate.toISOString().split('T')[0]}T${act.endTime}:00`
         : endPlusOne.toISOString().split('T')[0];
+      const eventColor = statusColors[act.status] || '#64748B';
 
       return {
         id: act.id,
@@ -243,8 +255,8 @@ router.get('/calendar', requirePermission('activity:read'), async (req: Request,
         start,
         end,
         allDay: !hasTime,
-        backgroundColor: act.activityType.color,
-        borderColor: act.activityType.color,
+        backgroundColor: eventColor,
+        borderColor: eventColor,
         extendedProps: {
           status: act.status,
           activityType: act.activityType.name,

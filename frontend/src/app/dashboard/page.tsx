@@ -206,10 +206,10 @@ export default function DashboardPage() {
                   )}
                 </div>
 
-                {/* 2. Belum Memiliki Dokumen Persiapan */}
+                {/* 2. Belum Lengkap Dokumen Persiapan */}
                 <div className="rounded-lg border border-amber-200 bg-white p-3 space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="font-semibold text-amber-950">Tanpa Dok. Persiapan</span>
+                    <span className="font-semibold text-amber-950">Persiapan Belum Lengkap</span>
                     <Badge className="bg-amber-100 text-amber-800 border-amber-200">
                       {data.attentionRequired.missingPrepDocs.length}
                     </Badge>
@@ -224,10 +224,23 @@ export default function DashboardPage() {
                           href={`/activities/${a.id}`}
                           className="group flex items-start justify-between gap-1.5 rounded bg-amber-50 px-2.5 py-1.5 text-amber-900 hover:bg-amber-100 transition"
                         >
-                          <p className="font-medium line-clamp-2 group-hover:underline">{a.title}</p>
+                          <div className="min-w-0">
+                            <p className="font-medium line-clamp-2 group-hover:underline">{a.title}</p>
+                            <p className="text-[10px] text-amber-700 mt-0.5">
+                              {ACTIVITY_STATUS_META[a.status as keyof typeof ACTIVITY_STATUS_META]?.label || a.status}
+                            </p>
+                          </div>
                           <ChevronRight className="h-3.5 w-3.5 shrink-0 mt-0.5 text-amber-700 opacity-70 group-hover:opacity-100" />
                         </Link>
                       ))}
+                      {data.attentionRequired.missingPrepDocs.length > 3 && (
+                        <Link
+                          href="/activities"
+                          className="block text-center text-[10px] font-semibold text-amber-800 hover:underline pt-0.5"
+                        >
+                          +{data.attentionRequired.missingPrepDocs.length - 3} kegiatan lainnya
+                        </Link>
+                      )}
                     </div>
                   )}
                 </div>

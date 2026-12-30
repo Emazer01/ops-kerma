@@ -214,12 +214,12 @@ export default function CalendarPage() {
           />
         </Card>
 
-        {/* Legend */}
+        {/* Legend (by Activity Status) */}
         <div className="flex flex-wrap gap-3 text-xs">
-          {types.map((t) => (
-            <div key={t.id} className="flex items-center gap-1.5">
-              <span className="h-3 w-3 rounded-sm" style={{ backgroundColor: t.color }} />
-              <span className="text-slate-600">{t.name}</span>
+          {Object.entries(ACTIVITY_STATUS_META).map(([key, meta]) => (
+            <div key={key} className="flex items-center gap-1.5">
+              <span className="h-3 w-3 rounded-sm" style={{ backgroundColor: meta.calendarColor }} />
+              <span className="text-slate-600">{meta.label}</span>
             </div>
           ))}
         </div>

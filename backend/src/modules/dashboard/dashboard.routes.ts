@@ -3,6 +3,7 @@ import { ActivityStatus, ReportStatus } from '@prisma/client';
 import { prisma } from '../../config/prisma';
 import { authenticate } from '../../middleware/auth';
 import { requirePermission } from '../../middleware/rbac';
+import { evaluatePreparationProgress } from '../activities/activities.service';
 
 const router = Router();
 router.use(authenticate);
@@ -125,11 +126,19 @@ router.get('/', requirePermission('dashboard:read'), async (_req: Request, res: 
       .slice(0, 5);
 
     // A.5 Attention Required
-    const missingPrepDocs = activeActivities.filter(
-      (a) =>
-        ['PLANNED', 'PREPARATION', 'READY'].includes(a.status) &&
-        a.documents.length === 0
-    );
+    const missingPrepDocs = activeActivities.filter((a) => {
+      if (['DRAFT', 'PLANNED', 'PREPARATION'].includes(a.status)) {
+        return true;
+      }
+      if (a.status === ActivityStatus.READY) {
+        const progress = evaluatePreparationProgress(
+          a.preparationInstructions,
+          a.documents.map((d) => d.id)
+        );
+        return progress.total > 0 && !progress.isAllFulfilled;
+      }
+      return false;
+    });
 
     const approachingSoon = activeActivities.filter((a) => {
       const s = new Date(a.startDate);

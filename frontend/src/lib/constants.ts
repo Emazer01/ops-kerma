@@ -11,16 +11,16 @@ import {
 
 export const ACTIVITY_STATUS_META: Record<
   ActivityStatus,
-  { label: string; badgeClass: string }
+  { label: string; badgeClass: string; calendarColor: string }
 > = {
-  DRAFT: { label: 'Draft', badgeClass: 'bg-slate-100 text-slate-700 border-slate-300' },
-  PLANNED: { label: 'Planned', badgeClass: 'bg-blue-50 text-blue-700 border-blue-200' },
-  PREPARATION: { label: 'Preparation', badgeClass: 'bg-amber-50 text-amber-700 border-amber-200' },
-  READY: { label: 'Ready', badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
-  ON_GOING: { label: 'On Going', badgeClass: 'bg-amber-100 text-amber-800 border-amber-300' },
-  COMPLETED: { label: 'Terlaksana', badgeClass: 'bg-green-100 text-green-800 border-green-300' },
-  POSTPONED: { label: 'Postponed', badgeClass: 'bg-orange-100 text-orange-800 border-orange-300' },
-  CANCELLED: { label: 'Cancelled', badgeClass: 'bg-red-100 text-red-800 border-red-300' },
+  DRAFT: { label: 'Draft', badgeClass: 'bg-slate-100 text-slate-700 border-slate-300', calendarColor: '#64748B' },
+  PLANNED: { label: 'Planned', badgeClass: 'bg-blue-50 text-blue-700 border-blue-200', calendarColor: '#2563EB' },
+  PREPARATION: { label: 'Preparation', badgeClass: 'bg-amber-50 text-amber-700 border-amber-200', calendarColor: '#B45309' },
+  READY: { label: 'Ready', badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200', calendarColor: '#059669' },
+  ON_GOING: { label: 'On Going', badgeClass: 'bg-amber-100 text-amber-800 border-amber-300', calendarColor: '#CA8A04' },
+  COMPLETED: { label: 'Terlaksana', badgeClass: 'bg-green-100 text-green-800 border-green-300', calendarColor: '#16A34A' },
+  POSTPONED: { label: 'Postponed', badgeClass: 'bg-orange-100 text-orange-800 border-orange-300', calendarColor: '#EA580C' },
+  CANCELLED: { label: 'Cancelled', badgeClass: 'bg-red-100 text-red-800 border-red-300', calendarColor: '#DC2626' },
 };
 
 export const REPORT_STATUS_META: Record<
