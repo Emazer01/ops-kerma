@@ -11,7 +11,8 @@ import { Card, CardContent, CardHeader } from '@/components/ui/Primitives';
 import { Modal } from '@/components/ui/Modal';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { useToast } from '@/components/ui/ToastProvider';
-import { apiFetch, ApiError } from '@/lib/api';
+import { apiFetch, ApiError, uploadFilesDirect } from '@/lib/api';
+import { fetchCachedMaster } from '@/lib/masterCache';
 import {
   ACTIVITY_STATUS_META,
   EXECUTION_FORMAT_LABELS,
@@ -170,9 +171,9 @@ export function ActivityForm({
 
   useEffect(() => {
     Promise.all([
-      apiFetch<{ data: ActivityType[] }>('/master/activity-types?activeOnly=true'),
-      apiFetch<{ data: Country[] }>('/master/countries'),
-      apiFetch<{ data: Personnel[] }>('/master/personnel?activeOnly=true'),
+      fetchCachedMaster<{ data: ActivityType[] }>('/master/activity-types?activeOnly=true'),
+      fetchCachedMaster<{ data: Country[] }>('/master/countries'),
+      fetchCachedMaster<{ data: Personnel[] }>('/master/personnel?activeOnly=true'),
     ]).then(([tRes, cRes, pRes]) => {
       setActivityTypes(tRes.data);
       setCountries(cRes.data);
@@ -265,12 +266,12 @@ export function ActivityForm({
             if (!item.task.trim()) continue;
             const pendingFiles = pendingFilesMap[item.id] || [];
             if (pendingFiles.length > 0) {
-              const fd = new FormData();
-              fd.append('title', item.task.trim());
-              pendingFiles.forEach((f) => fd.append('files', f));
-              const uploadRes = await apiFetch<{ data: FileRecord[] }>(`/activities/${activityId}/documents`, {
-                method: 'POST',
-                body: fd,
+              const uploadRes = await uploadFilesDirect<{ data: FileRecord[] }>({
+                folder: 'activity-docs',
+                files: pendingFiles,
+                commitEndpoint: `/activities/${activityId}/documents/commit`,
+                fallbackEndpoint: `/activities/${activityId}/documents`,
+                metadata: { title: item.task.trim() },
               });
               const uploadedIds = (uploadRes.data || []).map((d) => d.id);
               updatedTodos.push({

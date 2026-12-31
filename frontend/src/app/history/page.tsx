@@ -10,6 +10,7 @@ import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { Pagination } from '@/components/ui/Pagination';
 import { SortHeader } from '@/components/ui/SortHeader';
 import { apiFetch } from '@/lib/api';
+import { fetchCachedMaster } from '@/lib/masterCache';
 import { ACTIVITY_STATUS_META, REPORT_STATUS_META } from '@/lib/constants';
 import { Activity, ActivityType, Country, PaginationMeta, ReportStatus } from '@/lib/types';
 import { formatDateId } from '@/lib/utils';
@@ -31,8 +32,8 @@ export default function HistoryListPage() {
 
   useEffect(() => {
     Promise.all([
-      apiFetch<{ data: ActivityType[] }>('/master/activity-types'),
-      apiFetch<{ data: Country[] }>('/master/countries'),
+      fetchCachedMaster<{ data: ActivityType[] }>('/master/activity-types'),
+      fetchCachedMaster<{ data: Country[] }>('/master/countries'),
     ]).then(([tRes, cRes]) => {
       setTypes(tRes.data);
       setCountries(cRes.data);

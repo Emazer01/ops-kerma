@@ -27,7 +27,7 @@ import { FileUploadZone } from '@/components/ui/FileUploadZone';
 import { FilePreviewModal } from '@/components/ui/FilePreviewModal';
 import { useToast } from '@/components/ui/ToastProvider';
 import { useAuth } from '@/context/AuthContext';
-import { apiFetch, downloadAuthorizedFile } from '@/lib/api';
+import { apiFetch, downloadAuthorizedFile, uploadFilesDirect } from '@/lib/api';
 import {
   ACTIVITY_STATUS_META,
   PHOTO_CATEGORIES,
@@ -178,10 +178,13 @@ export default function HistoryDetailPage() {
     if (docFiles.length === 0) return;
     setUploadingDocs(true);
     try {
-      const fd = new FormData();
-      fd.append('category', docCategory);
-      docFiles.forEach((f) => fd.append('files', f));
-      await apiFetch(`/history/${id}/report-documents`, { method: 'POST', body: fd });
+      await uploadFilesDirect({
+        folder: 'report-docs',
+        files: docFiles,
+        commitEndpoint: `/history/${id}/report-documents/commit`,
+        fallbackEndpoint: `/history/${id}/report-documents`,
+        metadata: { category: docCategory },
+      });
       showToast({ type: 'success', title: 'Berhasil', message: `${docFiles.length} dokumen laporan diunggah.` });
       setDocFiles([]);
       loadData();
@@ -196,11 +199,16 @@ export default function HistoryDetailPage() {
     if (photoFiles.length === 0) return;
     setUploadingPhotos(true);
     try {
-      const fd = new FormData();
-      fd.append('category', photoCategory);
-      if (photoCaption) fd.append('caption', photoCaption);
-      photoFiles.forEach((f) => fd.append('files', f));
-      await apiFetch(`/history/${id}/documentation`, { method: 'POST', body: fd });
+      await uploadFilesDirect({
+        folder: 'documentation',
+        files: photoFiles,
+        commitEndpoint: `/history/${id}/documentation/commit`,
+        fallbackEndpoint: `/history/${id}/documentation`,
+        metadata: {
+          category: photoCategory,
+          ...(photoCaption ? { caption: photoCaption } : {}),
+        },
+      });
       showToast({ type: 'success', title: 'Berhasil', message: `${photoFiles.length} foto dokumentasi diunggah.` });
       setPhotoFiles([]);
       setPhotoCaption('');

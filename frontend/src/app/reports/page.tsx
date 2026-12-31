@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/Button';
 import { Card, CardContent, CardHeader } from '@/components/ui/Primitives';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { apiFetch, downloadAuthorizedFile } from '@/lib/api';
+import { fetchCachedMaster } from '@/lib/masterCache';
 import { ACTIVITY_STATUS_META } from '@/lib/constants';
 import { ActivityType, Country } from '@/lib/types';
 
@@ -39,8 +40,8 @@ export default function ReportsPage() {
 
   useEffect(() => {
     Promise.all([
-      apiFetch<{ data: ActivityType[] }>('/master/activity-types'),
-      apiFetch<{ data: Country[] }>('/master/countries'),
+      fetchCachedMaster<{ data: ActivityType[] }>('/master/activity-types'),
+      fetchCachedMaster<{ data: Country[] }>('/master/countries'),
     ]).then(([tRes, cRes]) => {
       setTypes(tRes.data);
       setCountries(cRes.data);
@@ -59,10 +60,16 @@ export default function ReportsPage() {
   }, [dateFrom, dateTo, year, activityTypeId, countryId, status]);
 
   useEffect(() => {
+    let active = true;
     const q = buildQuery();
     apiFetch<{ data: typeof dataset }>(`/reports/${reportType}${q ? `?${q}` : ''}`).then((res) => {
-      setDataset(res.data);
-    });
+      if (active) {
+        setDataset(res.data);
+      }
+    }).catch(() => {});
+    return () => {
+      active = false;
+    };
   }, [reportType, buildQuery]);
 
   const [exporting, setExporting] = useState<'excel' | 'pdf' | null>(null);

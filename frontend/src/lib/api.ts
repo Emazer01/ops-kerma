@@ -13,6 +13,11 @@ const activityListeners = new Set<ApiActivityListener>();
 let activeMutations = 0;
 let activeUploads = 0;
 let activeDownloads = 0;
+let masterMutationHandler: ((endpoint: string) => void) | null = null;
+
+export function registerMasterMutationHandler(fn: (endpoint: string) => void) {
+  masterMutationHandler = fn;
+}
 
 function getActivityState(): ApiActivityState {
   const count = activeMutations + activeDownloads;
@@ -151,6 +156,10 @@ export async function apiFetch<T = unknown>(
       );
     }
 
+    if (trackMutation && endpoint.startsWith('/master/')) {
+      masterMutationHandler?.(endpoint);
+    }
+
     if (contentType.includes('application/json')) {
       return res.json() as Promise<T>;
     }
@@ -169,11 +178,31 @@ export async function fetchAuthorizedBlob(endpoint: string): Promise<{ blob: Blo
   emitActivityState();
   try {
     const { accessToken } = getStoredTokens();
-    const res = await fetch(`${API_BASE}${endpoint}`, {
+    let res = await fetch(`${API_BASE}${endpoint}`, {
       headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
     });
+    if (res.status === 401) {
+      const newToken = await refreshAccessToken();
+      if (newToken) {
+        res = await fetch(`${API_BASE}${endpoint}`, {
+          headers: { Authorization: `Bearer ${newToken}` },
+        });
+      } else {
+        clearStoredTokens();
+      }
+    }
     if (!res.ok) {
-      throw new ApiError(res.status, 'Gagal mengunduh berkas dari server.');
+      const errContentType = res.headers.get('content-type') || '';
+      let errBody: Record<string, unknown> = {};
+      if (errContentType.includes('application/json')) {
+        errBody = await res.json().catch(() => ({}));
+      }
+      throw new ApiError(
+        res.status,
+        (errBody.message as string) || 'Gagal mengunduh berkas dari server.',
+        errBody.code as string | undefined,
+        errBody
+      );
     }
     const contentType = res.headers.get('content-type') || 'application/octet-stream';
     const disp = res.headers.get('content-disposition') || '';
@@ -197,4 +226,98 @@ export async function downloadAuthorizedFile(endpoint: string, fallbackName = 'd
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 3000);
+}
+
+interface PresignUploadItem {
+  storageKey: string;
+  uploadUrl: string;
+  originalName: string;
+  mimeType: string;
+  fileSize: number;
+}
+
+/**
+ * Uploads files directly to S3-compatible storage (e.g., GCS) via presigned PUT URLs
+ * to bypass Vercel's 4.5 MB serverless request body limit, then commits metadata.
+ * Falls back transparently to multipart FormData upload when backend uses local storage.
+ */
+export async function uploadFilesDirect<T = unknown>(params: {
+  folder: 'activity-docs' | 'report-docs' | 'documentation' | 'archive-docs';
+  files: File[];
+  commitEndpoint: string;
+  fallbackEndpoint: string;
+  metadata?: Record<string, unknown>;
+}): Promise<T> {
+  const { folder, files, commitEndpoint, fallbackEndpoint, metadata = {} } = params;
+
+  const presignRes = await apiFetch<{
+    success: boolean;
+    data: { driver: 's3' | 'local'; items: PresignUploadItem[] };
+  }>('/files/presign-upload', {
+    method: 'POST',
+    body: JSON.stringify({
+      folder,
+      files: files.map((f) => ({
+        originalName: f.name,
+        mimeType: f.type || 'application/octet-stream',
+        fileSize: f.size,
+      })),
+    }),
+  });
+
+  if (presignRes.data.driver !== 's3') {
+    const fd = new FormData();
+    for (const [k, v] of Object.entries(metadata)) {
+      if (v !== undefined && v !== null && String(v).length > 0) {
+        fd.append(k, String(v));
+      }
+    }
+    files.forEach((f) => fd.append('files', f));
+    return apiFetch<T>(fallbackEndpoint, { method: 'POST', body: fd });
+  }
+
+  activeMutations += 1;
+  activeUploads += 1;
+  emitActivityState();
+  try {
+    const uploadedMeta: Array<{
+      storageKey: string;
+      originalName: string;
+      mimeType: string;
+      fileSize: number;
+    }> = [];
+
+    for (let i = 0; i < files.length; i += 1) {
+      const file = files[i];
+      const item = presignRes.data.items[i];
+      const putRes = await fetch(item.uploadUrl, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': item.mimeType,
+        },
+        body: file,
+      });
+      if (!putRes.ok) {
+        throw new ApiError(
+          putRes.status,
+          `Gagal mengunggah "${file.name}" langsung ke penyimpanan cloud (${putRes.status}).`
+        );
+      }
+      uploadedMeta.push({
+        storageKey: item.storageKey,
+        originalName: item.originalName,
+        mimeType: item.mimeType,
+        fileSize: item.fileSize,
+      });
+    }
+
+    return await apiFetch<T>(commitEndpoint, {
+      method: 'POST',
+      body: JSON.stringify({ ...metadata, files: uploadedMeta }),
+    });
+  } finally {
+    activeMutations = Math.max(0, activeMutations - 1);
+    activeUploads = Math.max(0, activeUploads - 1);
+    emitActivityState();
+  }
 }

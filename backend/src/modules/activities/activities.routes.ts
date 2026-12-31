@@ -1047,6 +1047,72 @@ router.post(
   }
 );
 
+router.post(
+  '/:id/documents/commit',
+  requirePermission('document:upload'),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const id = String(req.params.id);
+      const activity = await prisma.activity.findFirst({ where: { id, deletedAt: null } });
+      if (!activity) throw new AppError(404, 'Kegiatan tidak ditemukan.', 'NOT_FOUND');
+
+      const files = Array.isArray(req.body.files) ? req.body.files : [];
+      if (files.length === 0) {
+        throw new AppError(400, 'Metadata file tidak boleh kosong.', 'NO_FILES');
+      }
+
+      const category = (req.body.category as PrepDocumentCategory) || PrepDocumentCategory.LAINNYA;
+      const title = (req.body.title as string) || null;
+
+      const createdDocs = [];
+      for (const f of files) {
+        const storageKey = String(f.storageKey || '');
+        if (!storageKey.startsWith('activity-docs/') || storageKey.includes('..')) {
+          throw new AppError(400, 'Storage key dokumen tidak valid.', 'INVALID_STORAGE_KEY');
+        }
+        const exists = await storageService.fileExists(storageKey);
+        if (!exists) {
+          throw new AppError(400, `Berkas "${f.originalName}" belum berhasil diunggah ke storage.`, 'FILE_MISSING');
+        }
+        const doc = await prisma.activityDocument.create({
+          data: {
+            activityId: id,
+            category,
+            title: title || String(f.originalName),
+            originalName: String(f.originalName),
+            storageKey,
+            mimeType: String(f.mimeType || 'application/octet-stream'),
+            fileSize: Number(f.fileSize || 0),
+            uploadedById: req.user!.id,
+          },
+          include: { uploadedBy: { select: { id: true, fullName: true } } },
+        });
+        createdDocs.push(doc);
+      }
+
+      await appendTimeline({
+        activityId: id,
+        actorId: req.user!.id,
+        eventType: 'PREP_DOC_UPLOADED',
+        title: `${createdDocs.length} dokumen persiapan diunggah`,
+        description: `Diunggah oleh ${req.user!.fullName}.`,
+      });
+
+      await recordAudit({
+        action: 'CREATE',
+        entity: 'ActivityDocument',
+        entityId: id,
+        details: { count: createdDocs.length, category, via: 'presigned' },
+        req,
+      });
+
+      res.status(201).json({ success: true, data: createdDocs });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
 router.delete(
   '/:id/documents/:docId',
   requirePermission('document:delete'),

@@ -28,6 +28,17 @@ interface JwtPayload {
   roleCode: RoleCode;
 }
 
+const AUTH_CACHE_TTL_MS = 60_000; // 60 seconds
+const authUserCache = new Map<string, { user: AuthUser; expiresAt: number }>();
+
+export function invalidateAuthUserCache(userId?: string): void {
+  if (userId) {
+    authUserCache.delete(userId);
+  } else {
+    authUserCache.clear();
+  }
+}
+
 export async function authenticate(req: Request, _res: Response, next: NextFunction): Promise<void> {
   try {
     const authHeader = req.headers.authorization;
@@ -38,17 +49,34 @@ export async function authenticate(req: Request, _res: Response, next: NextFunct
     const token = authHeader.slice(7).trim();
     const decoded = jwt.verify(token, env.jwtSecret) as JwtPayload;
 
+    const now = Date.now();
+    const cached = authUserCache.get(decoded.sub);
+    if (cached && cached.expiresAt > now) {
+      req.user = cached.user;
+      next();
+      return;
+    }
+
     const user = await prisma.user.findFirst({
       where: {
         id: decoded.sub,
         isActive: true,
         deletedAt: null,
       },
-      include: {
+      select: {
+        id: true,
+        email: true,
+        fullName: true,
         role: {
-          include: {
+          select: {
+            code: true,
+            name: true,
             rolePermissions: {
-              include: { permission: true },
+              select: {
+                permission: {
+                  select: { code: true },
+                },
+              },
             },
           },
         },
@@ -56,10 +84,11 @@ export async function authenticate(req: Request, _res: Response, next: NextFunct
     });
 
     if (!user) {
+      authUserCache.delete(decoded.sub);
       throw new AppError(401, 'Akun tidak aktif atau tidak ditemukan.', 'UNAUTHORIZED');
     }
 
-    req.user = {
+    const authUser: AuthUser = {
       id: user.id,
       email: user.email,
       fullName: user.fullName,
@@ -67,6 +96,9 @@ export async function authenticate(req: Request, _res: Response, next: NextFunct
       roleName: user.role.name,
       permissions: user.role.rolePermissions.map((rp) => rp.permission.code),
     };
+
+    authUserCache.set(user.id, { user: authUser, expiresAt: now + AUTH_CACHE_TTL_MS });
+    req.user = authUser;
 
     next();
   } catch (err) {

@@ -1,13 +1,91 @@
 import { Router, Request, Response, NextFunction } from 'express';
+import { z } from 'zod';
 import { prisma } from '../../config/prisma';
+import { env } from '../../config/env';
 import { authenticate } from '../../middleware/auth';
 import { requirePermission } from '../../middleware/rbac';
 import { AppError } from '../../middleware/errorHandler';
+import { validateUploadMeta } from '../../middleware/upload';
 import { storageService } from '../../services/storage.service';
 import { recordAudit } from '../../services/audit.service';
 
 const router = Router();
 router.use(authenticate);
+
+const presignSchema = z.object({
+  folder: z.enum(['activity-docs', 'report-docs', 'documentation', 'archive-docs']),
+  files: z
+    .array(
+      z.object({
+        originalName: z.string().min(1).max(255),
+        mimeType: z.string().optional().default('application/octet-stream'),
+        fileSize: z.number().int().positive(),
+      })
+    )
+    .min(1)
+    .max(20),
+});
+
+router.post('/presign-upload', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const parsed = presignSchema.safeParse(req.body);
+    if (!parsed.success) {
+      throw new AppError(400, 'Metadata file upload tidak valid.', 'VALIDATION_ERROR', parsed.error.flatten());
+    }
+
+    const { folder, files } = parsed.data;
+    const isImageFolder = folder === 'documentation';
+    const requiredPerm = isImageFolder ? 'documentation:upload' : 'document:upload';
+    const permissions = req.user?.permissions || [];
+    if (!permissions.includes(requiredPerm)) {
+      throw new AppError(403, 'Anda tidak memiliki izin mengunggah berkas ini.', 'FORBIDDEN');
+    }
+
+    if (files.length > (isImageFolder ? 20 : 15)) {
+      throw new AppError(400, `Maksimum ${isImageFolder ? 20 : 15} file per unggahan.`, 'TOO_MANY_FILES');
+    }
+
+    for (const f of files) {
+      validateUploadMeta(
+        { originalName: f.originalName, mimeType: f.mimeType, fileSize: f.fileSize },
+        isImageFolder ? 'image' : 'document'
+      );
+    }
+
+    if (env.storageDriver !== 's3') {
+      res.json({
+        success: true,
+        data: { driver: 'local', items: [] },
+      });
+      return;
+    }
+
+    const items = await Promise.all(
+      files.map(async (f) => {
+        const signed = await storageService.createPresignedUploadUrl(
+          folder,
+          f.originalName,
+          f.mimeType,
+          600
+        );
+        return {
+          storageKey: signed.storageKey,
+          uploadUrl: signed.uploadUrl,
+          originalName: f.originalName,
+          mimeType: signed.mimeType,
+          fileSize: f.fileSize,
+        };
+      })
+    );
+
+    res.json({
+      success: true,
+      data: { driver: 's3', items },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
 
 type BucketType = 'activity-doc' | 'report-doc' | 'documentation' | 'archive-doc';
 

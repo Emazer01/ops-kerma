@@ -480,7 +480,7 @@ export default function DashboardPage() {
                             </Link>
                             <p className="text-[11px] text-slate-500">{act.activityType.name}</p>
                             <p className="mt-0.5 flex items-center gap-1 text-[10px] text-slate-400">
-                              <Users className="h-3 w-3" /> {act.personnel.length} personel
+                              <Users className="h-3 w-3" /> {act.personnel?.length ?? 0} personel
                             </p>
                           </td>
                           <td className="px-4 py-3 whitespace-nowrap text-slate-700">

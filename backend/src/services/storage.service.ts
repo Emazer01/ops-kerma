@@ -7,7 +7,9 @@ import {
   PutObjectCommand,
   GetObjectCommand,
   DeleteObjectCommand,
+  HeadObjectCommand,
 } from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { Readable } from 'stream';
 import { env } from '../config/env';
 
@@ -27,6 +29,8 @@ class StorageService {
         region: env.s3.region,
         endpoint: env.s3.endpoint || undefined,
         forcePathStyle: env.s3.forcePathStyle,
+        requestChecksumCalculation: 'WHEN_REQUIRED',
+        responseChecksumValidation: 'WHEN_REQUIRED',
         credentials: {
           accessKeyId: env.s3.accessKeyId,
           secretAccessKey: env.s3.secretAccessKey,
@@ -36,10 +40,35 @@ class StorageService {
     return this.s3Client;
   }
 
-  async saveFile(folder: string, file: Express.Multer.File): Promise<StoredFileResult> {
-    const ext = path.extname(file.originalname).toLowerCase();
+  buildStorageKey(folder: string, originalName: string): string {
+    const ext = path.extname(originalName).toLowerCase();
     const safeFolder = folder.replace(/[^a-zA-Z0-9_-]/g, '');
-    const storageKey = `${safeFolder}/${uuidv4()}${ext}`;
+    return `${safeFolder}/${uuidv4()}${ext}`;
+  }
+
+  async createPresignedUploadUrl(
+    folder: string,
+    originalName: string,
+    mimeType: string,
+    expiresInSeconds = 600
+  ): Promise<{ storageKey: string; uploadUrl: string; mimeType: string }> {
+    if (env.storageDriver !== 's3') {
+      throw new Error('Presigned upload URL is only available for S3-compatible storage.');
+    }
+    const contentType = mimeType || 'application/octet-stream';
+    const storageKey = this.buildStorageKey(folder, originalName);
+    const client = this.getS3Client();
+    const command = new PutObjectCommand({
+      Bucket: env.s3.bucket,
+      Key: storageKey,
+      ContentType: contentType,
+    });
+    const uploadUrl = await getSignedUrl(client, command, { expiresIn: expiresInSeconds });
+    return { storageKey, uploadUrl, mimeType: contentType };
+  }
+
+  async saveFile(folder: string, file: Express.Multer.File): Promise<StoredFileResult> {
+    const storageKey = this.buildStorageKey(folder, file.originalname);
 
     if (env.storageDriver === 's3') {
       const client = this.getS3Client();
@@ -103,7 +132,20 @@ class StorageService {
   }
 
   async fileExists(storageKey: string): Promise<boolean> {
-    if (env.storageDriver === 's3') return true;
+    if (env.storageDriver === 's3') {
+      try {
+        const client = this.getS3Client();
+        await client.send(
+          new HeadObjectCommand({
+            Bucket: env.s3.bucket,
+            Key: storageKey,
+          })
+        );
+        return true;
+      } catch {
+        return false;
+      }
+    }
     const fullPath = path.resolve(env.uploadDir, storageKey);
     if (!fullPath.startsWith(env.uploadDir)) return false;
     try {

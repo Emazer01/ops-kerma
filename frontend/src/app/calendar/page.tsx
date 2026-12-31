@@ -18,6 +18,7 @@ import { Modal } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/ToastProvider';
 import { useAuth } from '@/context/AuthContext';
 import { apiFetch, ApiError } from '@/lib/api';
+import { fetchCachedMaster } from '@/lib/masterCache';
 import { ACTIVITY_STATUS_META } from '@/lib/constants';
 import { ActivityType, ConflictDetail, Country, Personnel } from '@/lib/types';
 import { formatDateId } from '@/lib/utils';
@@ -63,9 +64,9 @@ export default function CalendarPage() {
 
   useEffect(() => {
     Promise.all([
-      apiFetch<{ data: ActivityType[] }>('/master/activity-types'),
-      apiFetch<{ data: Country[] }>('/master/countries'),
-      apiFetch<{ data: Personnel[] }>('/master/personnel'),
+      fetchCachedMaster<{ data: ActivityType[] }>('/master/activity-types'),
+      fetchCachedMaster<{ data: Country[] }>('/master/countries'),
+      fetchCachedMaster<{ data: Personnel[] }>('/master/personnel'),
     ]).then(([tRes, cRes, pRes]) => {
       setTypes(tRes.data);
       setCountries(cRes.data);

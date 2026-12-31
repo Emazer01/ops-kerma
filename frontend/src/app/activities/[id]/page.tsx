@@ -30,7 +30,7 @@ import { FileUploadZone } from '@/components/ui/FileUploadZone';
 import { FilePreviewModal } from '@/components/ui/FilePreviewModal';
 import { useToast } from '@/components/ui/ToastProvider';
 import { useAuth } from '@/context/AuthContext';
-import { apiFetch, downloadAuthorizedFile } from '@/lib/api';
+import { apiFetch, downloadAuthorizedFile, uploadFilesDirect } from '@/lib/api';
 import {
   createEmptyPrepTodo,
   evaluatePrepTodos,
@@ -109,12 +109,12 @@ export default function ActivityDetailPage() {
     if (!targetItem || files.length === 0) return;
     setUploadingItemId(todoId);
     try {
-      const fd = new FormData();
-      if (targetItem.task.trim()) fd.append('title', targetItem.task.trim());
-      files.forEach((f) => fd.append('files', f));
-      const res = await apiFetch<{ data: FileRecord[] }>(`/activities/${id}/documents`, {
-        method: 'POST',
-        body: fd,
+      const res = await uploadFilesDirect<{ data: FileRecord[] }>({
+        folder: 'activity-docs',
+        files,
+        commitEndpoint: `/activities/${id}/documents/commit`,
+        fallbackEndpoint: `/activities/${id}/documents`,
+        metadata: targetItem.task.trim() ? { title: targetItem.task.trim() } : {},
       });
       const uploadedIds = (res.data || []).map((d) => d.id);
       const nextTodos = prepTodos.map((item) =>
@@ -231,10 +231,13 @@ export default function ActivityDetailPage() {
     if (reportFiles.length === 0) return;
     setUploadingReport(true);
     try {
-      const fd = new FormData();
-      fd.append('category', 'LAPORAN_PELAKSANAAN');
-      reportFiles.forEach((f) => fd.append('files', f));
-      await apiFetch(`/history/${id}/report-documents`, { method: 'POST', body: fd });
+      await uploadFilesDirect({
+        folder: 'report-docs',
+        files: reportFiles,
+        commitEndpoint: `/history/${id}/report-documents/commit`,
+        fallbackEndpoint: `/history/${id}/report-documents`,
+        metadata: { category: 'LAPORAN_PELAKSANAAN' },
+      });
       showToast({ type: 'success', title: 'Berhasil Diunggah', message: `${reportFiles.length} dokumen laporan pelaksanaan tersimpan.` });
       setReportFiles([]);
       loadData();

@@ -14,6 +14,7 @@ import { SortHeader } from '@/components/ui/SortHeader';
 import { useToast } from '@/components/ui/ToastProvider';
 import { useAuth } from '@/context/AuthContext';
 import { apiFetch, downloadAuthorizedFile } from '@/lib/api';
+import { fetchCachedMaster } from '@/lib/masterCache';
 import { ACTIVITY_STATUS_META, EXECUTION_FORMAT_LABELS, SCOPE_LABELS } from '@/lib/constants';
 import { Activity, ActivityType, Country, PaginationMeta } from '@/lib/types';
 import { formatDateId } from '@/lib/utils';
@@ -32,6 +33,7 @@ function ActivitiesListContent() {
   const [countries, setCountries] = useState<Country[]>([]);
 
   const [search, setSearch] = useState(searchParams.get('search') || '');
+  const [debouncedSearch, setDebouncedSearch] = useState(searchParams.get('search') || '');
   const [status, setStatus] = useState(searchParams.get('status') || '');
   const [activityTypeId, setActivityTypeId] = useState('');
   const [countryId, setCountryId] = useState('');
@@ -42,9 +44,14 @@ function ActivitiesListContent() {
   const [deleteTarget, setDeleteTarget] = useState<Activity | null>(null);
 
   useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(search), 300);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  useEffect(() => {
     Promise.all([
-      apiFetch<{ data: ActivityType[] }>('/master/activity-types'),
-      apiFetch<{ data: Country[] }>('/master/countries'),
+      fetchCachedMaster<{ data: ActivityType[] }>('/master/activity-types'),
+      fetchCachedMaster<{ data: Country[] }>('/master/countries'),
     ]).then(([tRes, cRes]) => {
       setTypes(tRes.data);
       setCountries(cRes.data);
@@ -59,7 +66,7 @@ function ActivitiesListContent() {
         limit: '15',
         sortBy,
         sortOrder,
-        ...(search ? { search } : {}),
+        ...(debouncedSearch ? { search: debouncedSearch } : {}),
         ...(status ? { status } : {}),
         ...(activityTypeId ? { activityTypeId } : {}),
         ...(countryId ? { countryId } : {}),
@@ -71,7 +78,7 @@ function ActivitiesListContent() {
     } finally {
       setLoading(false);
     }
-  }, [page, search, status, activityTypeId, countryId, scope, sortBy, sortOrder]);
+  }, [page, debouncedSearch, status, activityTypeId, countryId, scope, sortBy, sortOrder]);
 
   const handleSort = (field: string) => {
     if (sortBy === field) {

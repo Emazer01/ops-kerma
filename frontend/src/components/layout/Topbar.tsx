@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { Bell, LogOut, Menu, Search, ChevronRight, CheckCheck } from 'lucide-react';
@@ -43,8 +43,14 @@ export function Topbar({ onOpenMenu }: { onOpenMenu: () => void }) {
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
+  const lastFetchedAtRef = useRef<number>(0);
 
-  const loadNotifications = async () => {
+  const loadNotifications = useCallback(async (force = false) => {
+    const now = Date.now();
+    if (!force && now - lastFetchedAtRef.current < 60_000) {
+      return;
+    }
+    lastFetchedAtRef.current = now;
     try {
       const res = await apiFetch<{
         success: boolean;
@@ -55,15 +61,15 @@ export function Topbar({ onOpenMenu }: { onOpenMenu: () => void }) {
     } catch {
       // ignore background error
     }
-  };
+  }, []);
 
   useEffect(() => {
-    if (user) loadNotifications();
-  }, [user, pathname]);
+    if (user) loadNotifications(false);
+  }, [user, loadNotifications]);
 
   const markAllRead = async () => {
     await apiFetch('/notifications/read-all', { method: 'PATCH' });
-    loadNotifications();
+    loadNotifications(true);
   };
 
   const handleSearch = (e: React.FormEvent) => {
@@ -128,7 +134,11 @@ export function Topbar({ onOpenMenu }: { onOpenMenu: () => void }) {
         <div className="relative">
           <button
             type="button"
-            onClick={() => setNotifOpen(!notifOpen)}
+            onClick={() => {
+              const next = !notifOpen;
+              setNotifOpen(next);
+              if (next) loadNotifications(true);
+            }}
             className="relative rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-50"
             aria-label="Notifikasi"
           >

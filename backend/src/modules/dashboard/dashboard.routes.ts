@@ -23,15 +23,34 @@ router.get('/', requirePermission('dashboard:read'), async (_req: Request, res: 
 
     const activeActivities = await prisma.activity.findMany({
       where: { deletedAt: null },
-      include: {
-        activityType: true,
-        locationCountry: true,
-        personnel: { include: { personnel: true } },
-        counterparts: { include: { counterpart: { include: { country: true } } } },
+      select: {
+        id: true,
+        title: true,
+        customActivityType: true,
+        scope: true,
+        locationScope: true,
+        executionFormat: true,
+        locationCity: true,
+        startDate: true,
+        endDate: true,
+        dateMode: true,
+        status: true,
+        preparationInstructions: true,
+        activityType: {
+          select: { name: true, color: true },
+        },
+        locationCountry: {
+          select: { name: true },
+        },
+        personnel: { select: { id: true } },
         documents: { select: { id: true } },
         documentation: { select: { id: true } },
         report: {
-          include: { documents: { select: { id: true } } },
+          select: {
+            reportStatus: true,
+            requiresFollowUp: true,
+            followUp: true,
+          },
         },
       },
       orderBy: { startDate: 'asc' },
@@ -99,14 +118,10 @@ router.get('/', requirePermission('dashboard:read'), async (_req: Request, res: 
       // By Status
       statusMap.set(act.status, (statusMap.get(act.status) || 0) + 1);
 
-      // By Counterpart Country
-      const seenCountries = new Set<string>();
-      for (const cp of act.counterparts) {
-        const cName = cp.counterpart.country.name;
-        if (!seenCountries.has(cName)) {
-          seenCountries.add(cName);
-          countryCountMap.set(cName, (countryCountMap.get(cName) || 0) + 1);
-        }
+      // By Location Country
+      if (act.locationCountry?.name) {
+        const cName = act.locationCountry.name;
+        countryCountMap.set(cName, (countryCountMap.get(cName) || 0) + 1);
       }
     }
 

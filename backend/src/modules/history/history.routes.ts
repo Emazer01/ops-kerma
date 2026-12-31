@@ -394,6 +394,81 @@ router.post(
   }
 );
 
+router.post(
+  '/:activityId/report-documents/commit',
+  requirePermission('document:upload'),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const activityId = String(req.params.activityId);
+      const activity = await prisma.activity.findFirst({ where: { id: activityId, deletedAt: null } });
+      if (!activity) throw new AppError(404, 'Kegiatan tidak ditemukan.', 'NOT_FOUND');
+      if (activity.status !== ActivityStatus.COMPLETED) {
+        throw new AppError(
+          400,
+          'Status kegiatan harus diubah menjadi Terlaksana terlebih dahulu sebelum mengisi laporan atau mengunggah dokumentasi.',
+          'ACTIVITY_NOT_COMPLETED'
+        );
+      }
+
+      const files = Array.isArray(req.body.files) ? req.body.files : [];
+      if (files.length === 0) throw new AppError(400, 'Metadata file laporan tidak boleh kosong.', 'NO_FILES');
+
+      const report = await prisma.activityReport.upsert({
+        where: { activityId },
+        update: {},
+        create: {
+          activityId,
+          reportStatus: ReportStatus.DRAFT_LAPORAN,
+          createdById: req.user!.id,
+        },
+      });
+
+      const category = (req.body.category as ReportDocumentCategory) || ReportDocumentCategory.LAINNYA;
+      const title = (req.body.title as string) || null;
+
+      const createdDocs = [];
+      for (const f of files) {
+        const storageKey = String(f.storageKey || '');
+        if (!storageKey.startsWith('report-docs/') || storageKey.includes('..')) {
+          throw new AppError(400, 'Storage key dokumen laporan tidak valid.', 'INVALID_STORAGE_KEY');
+        }
+        const exists = await storageService.fileExists(storageKey);
+        if (!exists) {
+          throw new AppError(400, `Berkas "${f.originalName}" belum berhasil diunggah ke storage.`, 'FILE_MISSING');
+        }
+        const doc = await prisma.activityReportDocument.create({
+          data: {
+            reportId: report.id,
+            category,
+            title: title || String(f.originalName),
+            originalName: String(f.originalName),
+            storageKey,
+            mimeType: String(f.mimeType || 'application/octet-stream'),
+            fileSize: Number(f.fileSize || 0),
+            uploadedById: req.user!.id,
+          },
+          include: { uploadedBy: { select: { id: true, fullName: true } } },
+        });
+        createdDocs.push(doc);
+      }
+
+      await appendTimeline({
+        activityId,
+        actorId: req.user!.id,
+        eventType: 'REPORT_DOC_UPLOADED',
+        title: `${createdDocs.length} dokumen laporan diunggah`,
+        description: `Kategori: ${category}. Oleh ${req.user!.fullName}.`,
+      });
+
+      await recordAudit({ action: 'CREATE', entity: 'ActivityReportDocument', entityId: report.id, details: { count: createdDocs.length, via: 'presigned' }, req });
+
+      res.status(201).json({ success: true, data: createdDocs });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
 router.delete(
   '/:activityId/report-documents/:docId',
   requirePermission('document:delete'),
@@ -468,6 +543,73 @@ router.post(
       });
 
       await recordAudit({ action: 'CREATE', entity: 'ActivityDocumentation', entityId: activityId, details: { count: createdPhotos.length }, req });
+
+      res.status(201).json({ success: true, data: createdPhotos });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+router.post(
+  '/:activityId/documentation/commit',
+  requirePermission('documentation:upload'),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const activityId = String(req.params.activityId);
+      const activity = await prisma.activity.findFirst({ where: { id: activityId, deletedAt: null } });
+      if (!activity) throw new AppError(404, 'Kegiatan tidak ditemukan.', 'NOT_FOUND');
+      if (activity.status !== ActivityStatus.COMPLETED) {
+        throw new AppError(
+          400,
+          'Status kegiatan harus diubah menjadi Terlaksana terlebih dahulu sebelum mengisi laporan atau mengunggah dokumentasi.',
+          'ACTIVITY_NOT_COMPLETED'
+        );
+      }
+
+      const files = Array.isArray(req.body.files) ? req.body.files : [];
+      if (files.length === 0) throw new AppError(400, 'Metadata foto dokumentasi tidak boleh kosong.', 'NO_FILES');
+
+      const category = (req.body.category as PhotoCategory) || PhotoCategory.FOTO_KEGIATAN;
+      const caption = (req.body.caption as string) || null;
+      const description = (req.body.description as string) || null;
+
+      const createdPhotos = [];
+      for (const f of files) {
+        const storageKey = String(f.storageKey || '');
+        if (!storageKey.startsWith('documentation/') || storageKey.includes('..')) {
+          throw new AppError(400, 'Storage key dokumentasi tidak valid.', 'INVALID_STORAGE_KEY');
+        }
+        const exists = await storageService.fileExists(storageKey);
+        if (!exists) {
+          throw new AppError(400, `Berkas "${f.originalName}" belum berhasil diunggah ke storage.`, 'FILE_MISSING');
+        }
+        const photo = await prisma.activityDocumentation.create({
+          data: {
+            activityId,
+            category,
+            caption: caption || String(f.originalName),
+            description,
+            originalName: String(f.originalName),
+            storageKey,
+            mimeType: String(f.mimeType || 'application/octet-stream'),
+            fileSize: Number(f.fileSize || 0),
+            uploadedById: req.user!.id,
+          },
+          include: { uploadedBy: { select: { id: true, fullName: true } } },
+        });
+        createdPhotos.push(photo);
+      }
+
+      await appendTimeline({
+        activityId,
+        actorId: req.user!.id,
+        eventType: 'DOCUMENTATION_UPLOADED',
+        title: `${createdPhotos.length} foto dokumentasi diunggah`,
+        description: `Kategori: ${category}. Oleh ${req.user!.fullName}.`,
+      });
+
+      await recordAudit({ action: 'CREATE', entity: 'ActivityDocumentation', entityId: activityId, details: { count: createdPhotos.length, via: 'presigned' }, req });
 
       res.status(201).json({ success: true, data: createdPhotos });
     } catch (err) {

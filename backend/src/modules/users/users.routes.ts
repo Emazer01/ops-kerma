@@ -3,7 +3,7 @@ import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { RoleCode } from '@prisma/client';
 import { prisma } from '../../config/prisma';
-import { authenticate } from '../../middleware/auth';
+import { authenticate, invalidateAuthUserCache } from '../../middleware/auth';
 import { requireRole } from '../../middleware/rbac';
 import { validateBody } from '../../middleware/validate';
 import { AppError } from '../../middleware/errorHandler';
@@ -219,6 +219,7 @@ router.put(
         data: updatePayload,
         include: { role: true },
       });
+      invalidateAuthUserCache(id);
 
       await recordAudit({
         action: 'UPDATE',
@@ -255,6 +256,7 @@ router.delete('/:id', requireRole(RoleCode.ADMIN), async (req: Request, res: Res
       where: { id },
       data: { deletedAt: new Date(), isActive: false },
     });
+    invalidateAuthUserCache(id);
     await recordAudit({ action: 'DELETE', entity: 'User', entityId: id, req });
     res.json({ success: true, message: 'Pengguna berhasil dinonaktifkan dan dihapus.' });
   } catch (err) {
@@ -315,6 +317,7 @@ router.put(
           data: perms.map((p) => ({ roleId, permissionId: p.id })),
         }),
       ]);
+      invalidateAuthUserCache();
 
       await recordAudit({
         action: 'UPDATE',
